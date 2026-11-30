@@ -1,0 +1,13 @@
+{
+  "title": "Docker Fundamentals",
+  "description": "Build, ship, and troubleshoot containers on your own machine. Write a clean Dockerfile, shrink an image with a multi-stage build and see where every megabyte goes in the layer inspector, wire two services together with Docker Compose so they can talk and keep their data, and fix a broken container with the docker CLI. Lessons are graded against your local Docker: install Docker Desktop (or Colima, OrbStack, or Docker Engine on Linux) first. The first lesson only reads your Dockerfile, so it works without Docker.",
+  "author": "FreeKnowledge contributors",
+  "version": "0.1.0",
+  "precache_images": ["golang:1.25-alpine", "alpine:3.20", "busybox:1.36", "redis:7.4-alpine"],
+  "lessons": [
+    "01-dockerfile-hygiene",
+    "02-multi-stage-build",
+    "03-compose-stack",
+    "04-fix-a-broken-container"
+  ]
+}

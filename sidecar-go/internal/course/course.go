@@ -182,6 +182,16 @@ func ReservedFilePath(p string) bool {
 	return p == "go.mod" || p == "package.json" || strings.HasPrefix(base, "solution_test.") || strings.HasPrefix(base, "fk_")
 }
 
+// ReservedFor is ReservedFilePath for a lesson kind. Docker lessons build
+// their files as-is, so go.mod and package.json are ordinary app files; only
+// the grader's own generated Compose files (.fk-…) are reserved.
+func ReservedFor(kind, p string) bool {
+	if kind == KindDocker {
+		return strings.HasPrefix(filepath.Base(p), ".fk-")
+	}
+	return ReservedFilePath(p)
+}
+
 // ReadFileTree reads every regular file under root as a path→content map.
 func ReadFileTree(root string) (map[string]string, error) {
 	files := map[string]string{}
@@ -650,7 +660,7 @@ func loadLessonFiles(l *Lesson, dir string, lang runner.Language) {
 	}
 	paths := make([]string, 0, len(files))
 	for p := range files {
-		if ReservedFilePath(p) {
+		if ReservedFor(l.Kind, p) {
 			l.Problems = append(l.Problems, fmt.Sprintf("starter file name %q is reserved for the grader", p))
 		}
 		paths = append(paths, p)

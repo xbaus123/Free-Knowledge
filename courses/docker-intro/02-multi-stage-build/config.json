@@ -1,0 +1,26 @@
+{
+  "title": "Shrink It: Multi-Stage Builds",
+  "type": "docker",
+  "docker": {
+    "mode": "docker_runtime",
+    "lint_rules": {
+      "require_multistage": true,
+      "require_non_root_user": true,
+      "forbid_latest_tag": true,
+      "require_healthcheck": true
+    },
+    "build_assertions": {
+      "max_size_mb": 30,
+      "expected_exposed_ports": ["8080"]
+    },
+    "runtime_assertions": {
+      "http_checks": [
+        { "name": "GET /health answers ok", "port": 8080, "path": "/health", "expect_status": 200, "body_contains": "ok" },
+        { "name": "GET / greets you", "port": 8080, "path": "/", "expect_status": 200, "body_contains": "Hello" }
+      ],
+      "exec_checks": [
+        { "name": "The server doesn't run as root", "command": ["id", "-u"], "expect_exit_code": 0, "stdout_matches": "^[1-9][0-9]*\\s*$" }
+      ]
+    }
+  }
+}

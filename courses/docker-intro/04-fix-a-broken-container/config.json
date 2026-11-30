@@ -1,0 +1,30 @@
+{
+  "title": "Lab: Fix a Broken Container",
+  "type": "docker",
+  "docker": {
+    "mode": "daemon_verify",
+    "daemon_verify": {
+      "setup": {
+        "networks": [{ "name": "fk-intro-backend" }],
+        "containers": [
+          {
+            "name": "fk-intro-api",
+            "image": "busybox:1.36",
+            "command": ["sh", "-c", "mkdir -p /www && echo ok > /www/health && httpd -f -p 8080 -h /www"],
+            "health_cmd": "wget -q -O /dev/null http://localhost:8080/health",
+            "stopped": true
+          }
+        ]
+      },
+      "assertions": [
+        { "type": "container_running", "container": "fk-intro-api" },
+        { "type": "container_healthy", "container": "fk-intro-api" },
+        { "type": "network_attached", "container": "fk-intro-api", "network": "fk-intro-backend" }
+      ],
+      "solution": [
+        ["docker", "start", "fk-intro-api"],
+        ["docker", "network", "connect", "fk-intro-backend", "fk-intro-api"]
+      ]
+    }
+  }
+}

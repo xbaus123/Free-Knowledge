@@ -7,6 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"encoding/json"
+
+	"freeknowledge/engine/internal/course"
+	"freeknowledge/engine/internal/docker"
 )
 
 // writeDockerCourse writes a lint-mode docker lesson straight to disk (the
@@ -121,6 +126,77 @@ func TestPrecacheImagesSurviveCourseEdits(t *testing.T) {
 	for _, bad := range []string{"", "alpine 3.20", "--privileged", "Alpine:3"} {
 		if err := s.UpdateCourse(id, CourseMeta{Title: "x", PrecacheImages: []string{bad}}, nil); err == nil {
 			t.Errorf("image %q should be rejected", bad)
+		}
+	}
+}
+
+func TestDockerLessonAuthoring(t *testing.T) {
+	s := newStudio(t)
+	id := must(s.CreateCourse(CourseMeta{Title: "Containers", PrecacheImages: []string{"busybox:1.36"}}))
+	lid := must(s.CreateLesson(id, "Harden the image", "docker", ""))
+	l := must(s.Courses.Lesson(id, lid))
+	if !l.Valid() || l.Kind != course.KindDocker || len(l.Files) != 3 || l.ReferenceDir == "" {
+		t.Fatalf("new docker lesson: problems %v files %+v", l.Problems, l.Files)
+	}
+	src := must(s.Lesson(id, lid))
+	if src.Docker == nil || src.Docker.Mode != docker.ModeRuntime || src.StarterFiles["Dockerfile"] == "" || src.ReferenceFiles[".dockerignore"] != ".git\n" {
+		t.Fatalf("lesson source: %+v", src)
+	}
+
+	// The config.json the Studio writes is the documented format.
+	raw := must(os.ReadFile(filepath.Join(s.Root, id, lid, "config.json")))
+	var cfg map[string]any
+	must(0, json.Unmarshal(raw, &cfg))
+	if cfg["type"] != "docker" || cfg["docker"].(map[string]any)["mode"] != "docker_runtime" || cfg["capabilities"] != nil || cfg["timeoutMs"] != nil {
+		t.Errorf("config.json: %s", raw)
+	}
+
+	// Edit: add a Go app's go.mod (fine in docker lessons), tighten the
+	// budget, change the time limit.
+	src.StarterFiles["go.mod"] = "module example.com/app\n\ngo 1.25\n"
+	src.Docker.BuildAssertions.MaxSizeMB = 8
+	src.TimeoutMs = 600_000
+	if err := s.SaveLesson(id, src); err != nil {
+		t.Fatal(err)
+	}
+	src = must(s.Lesson(id, lid))
+	if src.Docker.BuildAssertions.MaxSizeMB != 8 || src.TimeoutMs != 600_000 || src.StarterFiles["go.mod"] == "" {
+		t.Errorf("after save: %+v", src)
+	}
+
+	bad := map[string]func(*LessonSource){
+		"no docker settings": func(s *LessonSource) { s.Docker = nil },
+		"bad mode":           func(s *LessonSource) { s.Docker = &docker.Spec{Mode: "x"} },
+		"missing Dockerfile": func(s *LessonSource) { delete(s.StarterFiles, "Dockerfile") },
+		"missing compose":    func(s *LessonSource) { s.Docker.ComposeFile = "compose.yml" },
+		"reserved file":      func(s *LessonSource) { s.StarterFiles[".fk-compose-x.yml"] = "" },
+		"dot segment":        func(s *LessonSource) { s.StarterFiles["./Dockerfile"] = "" },
+		"extra reference":    func(s *LessonSource) { s.ReferenceFiles["new.txt"] = "" },
+		"long timeout":       func(s *LessonSource) { s.TimeoutMs = docker.MaxTimeoutMs + 1 },
+	}
+	for name, edit := range bad {
+		src := must(s.Lesson(id, lid))
+		edit(&src)
+		if err := s.SaveLesson(id, src); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+func TestDockerTemplateChecks(t *testing.T) {
+	if testing.Short() || !dockerAvailable(t) {
+		t.Skip("needs docker")
+	}
+	s := newStudio(t)
+	id := must(s.CreateCourse(CourseMeta{Title: "Containers"}))
+	lid := must(s.CreateLesson(id, "Harden the image", "docker", ""))
+	d := must(s.CheckLesson(context.Background(), id, lid))
+	if !d.OK || d.Warning != "" || d.Reference.Docker.Image == nil {
+		t.Errorf("template check: %+v", d.LessonCheck)
+		if d.Reference != nil {
+			for _, tr := range d.Reference.Tests {
+				t.Logf("%s %s: %s", tr.Status, tr.Name, tr.Message)
+			}
 		}
 	}
 }

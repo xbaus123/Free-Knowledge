@@ -1,0 +1,33 @@
+{
+  "title": "Two Services with Docker Compose",
+  "type": "docker",
+  "capabilities": { "read_only_files": ["Dockerfile", "site/index.html"] },
+  "docker": {
+    "mode": "docker_runtime",
+    "compose_file": "docker-compose.yml",
+    "service": "web",
+    "lint_rules": {
+      "forbid_latest_tag": true,
+      "required_services": ["web", "cache"],
+      "require_named_volumes": true
+    },
+    "runtime_assertions": {
+      "http_checks": [
+        { "name": "The web service answers", "service": "web", "port": 8080, "path": "/", "body_contains": "Visits" }
+      ],
+      "network_checks": [
+        { "name": "web finds cache by name", "from": "web", "to": "cache", "expect": "resolves" },
+        { "name": "web can reach Redis on cache:6379", "from": "web", "to": "cache", "port": 6379, "expect": "reachable" }
+      ],
+      "volume_persistence_checks": [
+        {
+          "name": "Redis data survives recreating the stack",
+          "service": "cache",
+          "write": ["sh", "-c", "redis-cli set visits 42 && redis-cli save"],
+          "read": ["redis-cli", "get", "visits"],
+          "expect_stdout": "42"
+        }
+      ]
+    }
+  }
+}

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"freeknowledge/engine/internal/course"
+	"freeknowledge/engine/internal/docker"
 	"freeknowledge/engine/internal/runner"
 )
 
@@ -97,8 +98,12 @@ type LessonSource struct {
 	// Multi-file code lessons: the starting files (path → content) and the
 	// reference versions of the editable ones. Starter and Reference are
 	// unused for these.
+	// Docker lessons use them too: Dockerfile, .dockerignore, Compose file,
+	// and app source.
 	StarterFiles   map[string]string `json:"starterFiles,omitempty"`
 	ReferenceFiles map[string]string `json:"referenceFiles,omitempty"`
+	// Docker is a docker lesson's grading setup (config.json "docker").
+	Docker *docker.Spec `json:"docker,omitempty"`
 }
 
 // QuestionSource is a quiz question with its (hidden) answer.
@@ -341,6 +346,15 @@ func (s *Studio) Lesson(courseID, lessonID string) (LessonSource, error) {
 				}
 			}
 		}
+	case course.KindDocker:
+		src.Docker = l.Docker
+		src.StarterFiles, src.ReferenceFiles = map[string]string{}, map[string]string{}
+		for _, f := range l.Files {
+			src.StarterFiles[f.Path] = f.Content
+		}
+		if l.ReferenceDir != "" {
+			src.ReferenceFiles, _ = course.ReadFileTree(l.ReferenceDir)
+		}
 	case course.KindSystemDesign:
 		src.Reference = readOptional(filepath.Join(l.Dir, "solution.json"))
 	case course.KindQuiz:
@@ -405,6 +419,10 @@ func (s *Studio) CreateLesson(courseID, title, kind, language string) (string, e
 	case course.KindSystemDesign:
 		src.Markdown = fmt.Sprintf(designMarkdownTemplate, title)
 		src.MaxLatencyMs, src.Starter, src.Reference = 200, designStarterTemplate, designSolutionTemplate
+	case course.KindDocker:
+		tpl := dockerTemplate()
+		src.Markdown, src.Docker = fmt.Sprintf(dockerMarkdownTemplate, title), &tpl.spec
+		src.StarterFiles, src.ReferenceFiles = tpl.starter, tpl.reference
 	default:
 		return "", fmt.Errorf("unknown lesson type %q", kind)
 	}
@@ -443,7 +461,7 @@ func (s *Studio) SaveLesson(courseID string, src LessonSource) error {
 	if strings.TrimSpace(src.Title) == "" {
 		return errors.New("title is required")
 	}
-	if src.Capabilities.MultiFile && l.Kind != course.KindCode {
+	if src.Capabilities.MultiFile && l.Kind != course.KindCode && l.Kind != course.KindDocker {
 		return errors.New("only code lessons can use multiple files")
 	}
 	switch l.Kind {
@@ -461,12 +479,35 @@ func (s *Studio) SaveLesson(courseID string, src LessonSource) error {
 				src.StarterFiles = map[string]string{"solution" + lang.Ext: src.Starter}
 				src.ReferenceFiles = map[string]string{"solution" + lang.Ext: src.Reference}
 			}
-			if err := validateFiles(src.StarterFiles, src.ReferenceFiles, src.Capabilities.ReadOnlyFiles); err != nil {
+			if err := validateFiles(l.Kind, src.StarterFiles, src.ReferenceFiles, src.Capabilities.ReadOnlyFiles); err != nil {
 				return err
 			}
 		}
 		if src.TimeoutMs < 0 || src.TimeoutMs > int(runner.MaxRunTimeout.Milliseconds()) {
 			return fmt.Errorf("time limit must be between 0 and %d ms", runner.MaxRunTimeout.Milliseconds())
+		}
+	case course.KindDocker:
+		if src.Docker == nil {
+			return errors.New(`docker lessons need their "docker" settings`)
+		}
+		spec := src.Docker.WithDefaults()
+		if err := spec.Validate(); err != nil {
+			return fmt.Errorf("docker settings: %w", err)
+		}
+		src.Docker = &spec
+		if spec.Mode != docker.ModeDaemon || len(src.StarterFiles) > 0 {
+			if err := validateFiles(l.Kind, src.StarterFiles, src.ReferenceFiles, src.Capabilities.ReadOnlyFiles); err != nil {
+				return err
+			}
+			if _, ok := src.StarterFiles[spec.DockerfilePath()]; spec.Mode != docker.ModeDaemon && !ok && !spec.HasCompose() {
+				return fmt.Errorf("add the Dockerfile (%s) to the starter files", spec.DockerfilePath())
+			}
+			if _, ok := src.StarterFiles[spec.ComposeFile]; spec.HasCompose() && !ok {
+				return fmt.Errorf("add the Compose file (%s) to the starter files", spec.ComposeFile)
+			}
+		}
+		if src.TimeoutMs < 0 || src.TimeoutMs > docker.MaxTimeoutMs {
+			return fmt.Errorf("time limit must be between 0 and %d ms", docker.MaxTimeoutMs)
 		}
 	case course.KindQuiz:
 		if err := validateQuestions(src.Questions); err != nil {
@@ -522,7 +563,7 @@ func normalizeLanguages(src *LessonSource) error {
 }
 
 // validateFiles checks a multi-file lesson's starter and reference files.
-func validateFiles(starter, reference map[string]string, readOnly []string) error {
+func validateFiles(kind string, starter, reference map[string]string, readOnly []string) error {
 	if len(starter) == 0 {
 		return errors.New("a multi-file lesson needs at least one starter file")
 	}
@@ -533,7 +574,7 @@ func validateFiles(starter, reference map[string]string, readOnly []string) erro
 		switch {
 		case !course.ValidFilePath(path):
 			return fmt.Errorf("%q isn't a valid file name (letters, digits, . _ -, and / for folders)", path)
-		case course.ReservedFilePath(path):
+		case course.ReservedFor(kind, path):
 			return fmt.Errorf("%q is reserved for the grader", path)
 		case len(content) > course.MaxLessonFileBytes:
 			return fmt.Errorf("%s is larger than 1 MB", path)
@@ -599,6 +640,7 @@ type lessonConfig struct {
 	SaveProgress      bool                  `json:"save_progress,omitempty"`
 	Languages         []string              `json:"languages,omitempty"`
 	Capabilities      *course.Capabilities  `json:"capabilities,omitempty"`
+	Docker            *docker.Spec          `json:"docker,omitempty"`
 }
 
 func (s *Studio) writeLesson(courseDir, kind string, src LessonSource, oldLanguage string) error {
@@ -607,12 +649,15 @@ func (s *Studio) writeLesson(courseDir, kind string, src LessonSource, oldLangua
 	files := map[string][]byte{"lesson.md": []byte(src.Markdown)}
 
 	caps := src.Capabilities
-	if !caps.MultiFile {
+	if !caps.MultiFile && kind != course.KindDocker {
 		caps.ReadOnlyFiles = nil
 	} else {
 		caps.ReadOnlyFiles = slices.Sorted(slices.Values(caps.ReadOnlyFiles))
 	}
-	if caps.Scratchpad || caps.MultiFile || caps.Telemetry {
+	if kind == course.KindDocker {
+		caps.MultiFile = false // docker lessons always are; not written
+	}
+	if caps.Scratchpad || caps.MultiFile || caps.Telemetry || len(caps.ReadOnlyFiles) > 0 {
 		cfg.Capabilities = &caps
 	}
 
@@ -703,6 +748,29 @@ func (s *Studio) writeLesson(courseDir, kind string, src LessonSource, oldLangua
 		}
 		files["starter.json"] = prettyJSON(src.Starter)
 		files["solution.json"] = prettyJSON(src.Reference)
+	case course.KindDocker:
+		cfg.Type, cfg.Docker, cfg.TimeoutMs = kind, src.Docker, src.TimeoutMs
+		if cfg.TimeoutMs == docker.DefaultTimeoutMs {
+			cfg.TimeoutMs = 0 // the default; don't pin it
+		}
+		if len(src.StarterFiles) > 0 || src.Docker.Mode != docker.ModeDaemon {
+			if err := replaceDir(filepath.Join(dir, "starter"), src.StarterFiles); err != nil {
+				return err
+			}
+		} else {
+			os.RemoveAll(filepath.Join(dir, "starter"))
+		}
+		ref := maps.Clone(src.ReferenceFiles)
+		for _, p := range caps.ReadOnlyFiles {
+			delete(ref, p) // grading always uses the lesson's copy
+		}
+		if len(ref) > 0 {
+			if err := replaceDir(filepath.Join(dir, "reference"), ref); err != nil {
+				return err
+			}
+		} else {
+			os.RemoveAll(filepath.Join(dir, "reference"))
+		}
 	}
 
 	if err := writeJSON(filepath.Join(dir, "config.json"), cfg); err != nil {

@@ -6,7 +6,17 @@ import (
 	"testing"
 
 	"freeknowledge/engine/internal/course"
+	"freeknowledge/engine/internal/docker"
 )
+
+func dockerAvailable(t *testing.T) bool {
+	e, err := docker.Connect(t.Context())
+	if err != nil {
+		return false
+	}
+	e.Close()
+	return true
+}
 
 // TestBundledCourses checks every bundled lesson the way the Studio does
 // before export: reference solutions pass, and starters don't.
@@ -22,6 +32,11 @@ func TestBundledCourses(t *testing.T) {
 		}
 		for _, l := range c.Lessons {
 			t.Run(c.ID+"/"+l.ID, func(t *testing.T) {
+				if l.Kind == course.KindDocker {
+					if !dockerAvailable(t) {
+						t.Skip("docker isn't running")
+					}
+				}
 				d, err := st.CheckLesson(context.Background(), c.ID, l.ID)
 				if err != nil {
 					t.Fatal(err)

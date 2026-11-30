@@ -1,0 +1,14 @@
+{
+  "title": "Dockerfile Hygiene",
+  "type": "docker",
+  "docker": {
+    "mode": "dockerfile_lint",
+    "lint_rules": {
+      "forbid_latest_tag": true,
+      "require_non_root_user": true,
+      "require_dockerignore": true,
+      "dockerignore_entries": [".git", "__pycache__", ".venv"],
+      "forbidden_instructions": ["ADD"]
+    }
+  }
+}

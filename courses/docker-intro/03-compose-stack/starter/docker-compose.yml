@@ -1,0 +1,15 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8080:8080"
+    networks: [frontend]
+    depends_on: [cache]
+
+  cache:
+    image: redis:7.4-alpine
+    networks: [backend]
+
+networks:
+  frontend: {}
+  backend: {}
