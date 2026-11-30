@@ -479,7 +479,11 @@ func CheckSolutionCommand(argv []string) error {
 				return fmt.Errorf("%s isn't allowed", flag)
 			}
 		}
-		if !hasVal && valueFlags[flag] && i+1 < len(rest) {
+		takesValue := valueFlags[flag]
+		if sub == "run" && (flag == "-d" || flag == "-t") {
+			takesValue = false // --detach and --tty, not --driver and --time
+		}
+		if !hasVal && takesValue && i+1 < len(rest) {
 			i++
 			val = rest[i]
 		}
