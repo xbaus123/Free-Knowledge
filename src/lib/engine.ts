@@ -59,6 +59,8 @@ export interface Course {
   language?: string;
   /** Learners can bookmark where they are, without completing anything. */
   bookmarks?: boolean;
+  /** Docker images the course's lessons need, offered for download up front. */
+  precacheImages?: string[];
   source: "user" | "bundled";
   lessons: LessonSummary[];
   problems?: string[];
@@ -85,6 +87,8 @@ export interface Lesson extends LessonSummary {
   capabilities: Capabilities;
   /** Multi-file code lessons: the starting workspace. */
   files?: LessonFile[];
+  /** Docker lessons: how they're graded (config.json "docker"). */
+  docker?: DockerSpec;
 }
 
 /** Optional per-lesson features, from config.json. */
@@ -136,6 +140,9 @@ export interface SchemaField {
 export const isDesignLesson = (l?: LessonSummary) => l?.kind === "system-design";
 export const isArticleLesson = (l?: LessonSummary) => l?.kind === "article";
 export const isQuizLesson = (l?: LessonSummary) => l?.kind === "quiz";
+export const isDockerLesson = (l?: LessonSummary) => l?.kind === "docker";
+/** A Docker lab: learners fix real containers with the docker CLI; there are no files. */
+export const isDockerLab = (l?: Lesson) => l?.kind === "docker" && l.docker?.mode === "daemon_verify";
 
 export interface SimNodeStats {
   type: string;
@@ -262,6 +269,8 @@ export interface TestResult {
 export interface GradeResult extends RunResult {
   passed: boolean;
   tests: TestResult[];
+  /** Docker lessons: the built image, the Compose topology, and container logs. */
+  docker?: DockerReport;
 }
 
 export interface LessonProgress {
@@ -443,6 +452,8 @@ export async function waitForEngine(timeoutMs = 10_000): Promise<Health> {
 
 export interface StreamHandlers {
   onOutput: (stream: "stdout" | "stderr", data: string, phase: Phase) => void;
+  /** Any other message the job sends before its result (e.g. pull progress). */
+  onMessage?: (msg: { type: string; [key: string]: unknown }) => void;
 }
 
 export interface Streamed<T> {
@@ -483,7 +494,7 @@ function stream<T>(message: object, resultType: string, handlers: StreamHandlers
           } else if (msg.type === "error") {
             settled = true;
             reject(new Error(msg.error));
-          }
+          } else handlers.onMessage?.(msg);
         };
         ws.onerror = () => {
           if (!settled) reject(new Error("engine connection failed"));
@@ -503,3 +514,122 @@ function stream<T>(message: object, resultType: string, handlers: StreamHandlers
     },
   };
 }
+
+// --- Docker lessons ---
+
+export type DockerMode = "dockerfile_lint" | "docker_build" | "docker_runtime" | "daemon_verify";
+
+/** A Docker lesson's grading setup. Only the fields the UI reads are typed; the rest pass through. */
+export interface DockerSpec {
+  mode: DockerMode;
+  context_dir?: string;
+  dockerfile?: string;
+  compose_file?: string;
+  service?: string;
+  build_assertions?: { max_size_mb?: number; max_layers?: number; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+export interface DockerReport {
+  mode: DockerMode;
+  session?: string;
+  image?: ImageReport;
+  topology?: Topology;
+  /** Each container's output, by service name. */
+  logs?: Record<string, string>;
+}
+
+export interface ImageLayer {
+  /** "RUN", "COPY", … ("" for the base image's layers). */
+  instruction: string;
+  createdBy: string;
+  sizeBytes: number;
+  /** From the base image, not this Dockerfile. */
+  base: boolean;
+  /** Metadata only (ENV, EXPOSE, …): no files. */
+  empty: boolean;
+  /** The Dockerfile line, when it could be matched. */
+  line?: number;
+}
+
+export interface ImageReport {
+  ref: string;
+  id: string;
+  /** Uncompressed: the sum of the layers. */
+  sizeBytes: number;
+  contentBytes: number;
+  budgetBytes?: number;
+  baseImage: string;
+  baseBytes: number;
+  layerCount: number;
+  maxLayers?: number;
+  stages: number;
+  layers: ImageLayer[];
+  exposedPorts: string[];
+  env: string[];
+  user?: string;
+  healthcheck: boolean;
+}
+
+export interface Topology {
+  services: TopologyService[];
+  networks: string[];
+  volumes: string[];
+}
+
+export interface TopologyService {
+  name: string;
+  image?: string;
+  build?: string;
+  dockerfile?: string;
+  ports?: string[];
+  networks?: string[];
+  volumes?: { source?: string; target: string; type: "volume" | "bind" | "tmpfs" }[];
+  dependsOn?: string[];
+  healthcheck: boolean;
+  line: number;
+}
+
+export interface DockerStatus {
+  available: boolean;
+  version?: string;
+  apiVersion?: string;
+  os?: string;
+  /** `docker compose` (v2) is installed. */
+  compose: boolean;
+  composeVersion?: string;
+  error?: string;
+  /** With a course: its precache_images that aren't downloaded yet. */
+  missingImages: string[];
+}
+
+export interface PullProgress {
+  image: string;
+  status: string;
+  /** 0–100 */
+  percent: number;
+  done: boolean;
+  error?: string;
+}
+
+export const dockerStatus = (courseId?: string) =>
+  request<DockerStatus>("/docker/status" + (courseId ? `?course=${encodeURIComponent(courseId)}` : ""));
+
+/** Parses a Compose file into services, networks, and volumes (it isn't started). */
+export const composeTopology = (content: string) =>
+  request<Topology>("/docker/compose/topology", { method: "POST", body: JSON.stringify({ content }) });
+
+/** Downloads the course's precache_images that are missing; resolves with any still missing. */
+export const pullCourseImages = (courseId: string, onProgress: (p: PullProgress) => void) =>
+  stream<{ missingImages: string[]; error?: string }>({ type: "docker_pull", course: courseId }, "pull_done", {
+    onOutput: () => {},
+    onMessage: (msg) => msg.type === "pull_progress" && onProgress(msg as unknown as PullProgress),
+  });
+
+/** Recreates a lab's containers in their broken starting state, streaming Docker's output. */
+export const resetLab = (courseId: string, lessonId: string, handlers: StreamHandlers) =>
+  stream<object>({ type: "lab_reset", course: courseId, lesson: lessonId }, "lab_ready", handlers);
+
+/** Removes a lab's containers, networks, and volumes. */
+export const cleanLab = (courseId: string, lessonId: string) =>
+  stream<object>({ type: "lab_clean", course: courseId, lesson: lessonId }, "lab_cleaned", { onOutput: () => {} });

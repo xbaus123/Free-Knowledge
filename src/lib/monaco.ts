@@ -18,6 +18,9 @@ import "monaco-esm/languages/definitions/typescript/register";
 import "monaco-esm/languages/definitions/sql/register";
 import "monaco-esm/languages/definitions/yaml/register";
 import "monaco-esm/languages/definitions/shell/register";
+// Docker lessons: Dockerfiles, and .env files beside a Compose file.
+import "monaco-esm/languages/definitions/dockerfile/register";
+import "monaco-esm/languages/definitions/ini/register";
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
@@ -54,6 +57,19 @@ monaco.languages.setMonarchTokensProvider("asm", {
   },
 });
 
+// .dockerignore and .gitignore: one pattern per line, # comments.
+monaco.languages.register({ id: "ignore" });
+monaco.languages.setLanguageConfiguration("ignore", { comments: { lineComment: "#" } });
+monaco.languages.setMonarchTokensProvider("ignore", {
+  tokenizer: {
+    root: [
+      [/^\s*#.*$/, "comment"],
+      [/^!/, "keyword"],
+      [/\*\*?|\?/, "operator"],
+    ],
+  },
+});
+
 monaco.editor.defineTheme("freeknowledge", {
   base: "vs-dark",
   inherit: true,
@@ -82,10 +98,21 @@ const EXTENSION_LANGUAGES: Record<string, string> = {
   sh: "shell",
   s: "asm",
   asm: "asm",
+  dockerfile: "dockerfile",
+  env: "ini",
+  ini: "ini",
+  toml: "ini",
 };
 
 /** Picks an editor language from a file name ("plaintext" if unknown). */
-export const languageForPath = (path: string) => EXTENSION_LANGUAGES[path.split(".").pop()?.toLowerCase() ?? ""] ?? "plaintext";
+export function languageForPath(path: string): string {
+  const base = (path.split("/").pop() ?? "").toLowerCase();
+  // Dockerfile, Dockerfile.dev, app.Dockerfile
+  if (base === "dockerfile" || base.startsWith("dockerfile.") || base.endsWith(".dockerfile") || base === "containerfile") return "dockerfile";
+  if (base === ".dockerignore" || base === ".gitignore") return "ignore";
+  if (base === ".env" || base.startsWith(".env.")) return "ini";
+  return EXTENSION_LANGUAGES[base.split(".").pop() ?? ""] ?? "plaintext";
+}
 
 /** Maps engine language ids to Monaco language ids. */
 export const monacoLanguage = (id: string) => ({ javascript: "javascript", c: "c", assembly: "asm" })[id] ?? id;

@@ -5,6 +5,8 @@ import { CodeEditor } from "../CodeEditor";
 import { SystemCanvas } from "../design/SystemCanvas";
 import { Markdown } from "../Markdown";
 import { TestList } from "../OutputPanel";
+import { LayerBreakdownBar } from "../docker/LayerBreakdownBar";
+import { DockerSettings } from "./DockerSettings";
 import { MultiFileEditor } from "./MultiFileEditor";
 import { QuizBuilder } from "./QuizBuilder";
 import { Field, inputClass } from "./StudioHome";
@@ -17,13 +19,35 @@ interface Props {
   onPreview: (courseId: string, lessonId: string) => void;
 }
 
-type Tab = "instructions" | "starter" | "tests" | `tests:${string}` | "reference" | "questions" | "starterDiagram" | "solutionDiagram" | "simulation";
+type Tab =
+  | "instructions"
+  | "starter"
+  | "tests"
+  | `tests:${string}`
+  | "reference"
+  | "questions"
+  | "starterDiagram"
+  | "solutionDiagram"
+  | "simulation"
+  | "docker";
 
 type TabInfo = { id: Tab; label: string; hint: string; code?: boolean };
 
 /** The editing tabs for each lesson type. */
-function tabsFor(type: studio.LessonType): TabInfo[] {
+function tabsFor(type: studio.LessonType, dockerMode?: string): TabInfo[] {
   switch (type) {
+    case "docker":
+      return dockerMode === "daemon_verify"
+        ? [
+            { id: "instructions", label: "Instructions", hint: "lesson.md: the ticket, and the docker commands that help" },
+            { id: "docker", label: "Lab setup", hint: "The broken containers to create, what to check, and your fix (the \"docker\" object in config.json)" },
+          ]
+        : [
+            { id: "instructions", label: "Instructions", hint: "lesson.md: what the learner reads" },
+            { id: "starter", label: "Starter", hint: "The Dockerfile, Compose file, and app files learners start with", code: true },
+            { id: "reference", label: "Reference", hint: "Your fixed versions. They must pass every check before you can export", code: true },
+            { id: "docker", label: "Docker checks", hint: "Lint rules and build and runtime assertions (the \"docker\" object in config.json)" },
+          ];
     case "article":
       return [{ id: "instructions", label: "Article", hint: "lesson.md: learners read this, then click Mark Complete" }];
     case "quiz":
@@ -48,13 +72,14 @@ function tabsFor(type: studio.LessonType): TabInfo[] {
   }
 }
 
-const TYPE_LABELS: Record<studio.LessonType, string> = { code: "Code", article: "Article", quiz: "Quiz", "system-design": "System design" };
+const TYPE_LABELS: Record<studio.LessonType, string> = { code: "Code", article: "Article", quiz: "Quiz", "system-design": "System design", docker: "Docker" };
 
 const CHECK_HINTS: Record<studio.LessonType, string> = {
   code: "Runs your reference solution and the starter against the tests (⌘ Enter)",
   article: "Checks that the lesson loads (⌘ Enter)",
   quiz: "Checks that every question has options and a correct answer (⌘ Enter)",
   "system-design": "Simulates the solution diagram (must pass) and the starter (should fail) (⌘ Enter)",
+  docker: "Test Reference Solution: builds and runs your reference files (must pass) and the starter (should fail). Labs run your fix on a fresh lab (⌘ Enter)",
 };
 
 const codeField = (tab: Tab) => (tab === "instructions" ? "markdown" : (tab as "starter" | "tests" | "reference"));
@@ -63,6 +88,8 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
   const [course, setCourse] = useState<engine.Course>();
   const [meta, setMeta] = useState<studio.CourseMeta>({ title: "", description: "", author: "", version: "" });
   const [showSettings, setShowSettings] = useState(false);
+  // Docker images to pre-download, as typed (parsed when the settings are saved).
+  const [imagesText, setImagesText] = useState("");
   const [lessonId, setLessonId] = useState(initialLessonId);
   const [draft, setDraft] = useState<studio.LessonSource>();
   const [saved, setSaved] = useState<studio.LessonSource>();
@@ -86,7 +113,16 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
   const loadCourse = useCallback(async () => {
     const c = await engine.course(courseId);
     setCourse(c);
-    setMeta({ title: c.title, description: c.description, author: c.author ?? "", version: c.version ?? "", language: c.language, bookmarks: c.bookmarks });
+    setMeta({
+      title: c.title,
+      description: c.description,
+      author: c.author ?? "",
+      version: c.version ?? "",
+      language: c.language,
+      bookmarks: c.bookmarks,
+      precache_images: c.precacheImages ?? [],
+    });
+    setImagesText((c.precacheImages ?? []).join(", "));
     return c;
   }, [courseId]);
 
@@ -190,7 +226,11 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
 
   const saveMeta = () =>
     act("settings", async () => {
-      await studio.updateCourse(courseId, meta);
+      const precache_images = imagesText
+        .split(/[\s,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      await studio.updateCourse(courseId, { ...meta, precache_images });
       await loadCourse();
       setShowSettings(false);
     });
@@ -251,7 +291,9 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
   };
   const ext = extension(draft?.language);
   const caps: engine.Capabilities = draft?.capabilities ?? { scratchpad: false, multi_file: false, telemetry: false };
-  const multi = draft?.type === "code" && caps.multi_file;
+  const isDocker = draft?.type === "docker";
+  const dockerMode = draft?.docker?.mode;
+  const multi = (draft?.type === "code" && caps.multi_file) || (isDocker && dockerMode !== "daemon_verify");
 
   const setCapability = (key: "scratchpad" | "multi_file" | "telemetry", on: boolean) => {
     if (!draft) return;
@@ -322,7 +364,7 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
       setTab("tests");
     });
 
-  const baseTabs = draft ? tabsFor(draft.type) : [];
+  const baseTabs = draft ? tabsFor(draft.type, dockerMode) : [];
   const tabs: TabInfo[] =
     languages.length > 1
       ? baseTabs.flatMap((t) =>
@@ -380,6 +422,17 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
           <div className="sm:col-span-2">
             <Field label="Description">
               <input value={meta.description} onChange={(e) => setMeta({ ...meta, description: e.target.value })} className={inputClass} />
+            </Field>
+          </div>
+          <div className="sm:col-span-3">
+            <Field label="Docker images to pre-download">
+              <input
+                value={imagesText}
+                onChange={(e) => setImagesText(e.target.value)}
+                placeholder="golang:1.25-alpine, alpine:3.20"
+                className={inputClass}
+                title="Docker lessons offer learners one download of these images, so their first build doesn't wait. Pin versions."
+              />
             </Field>
           </div>
           <label
@@ -473,7 +526,10 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                   <span className="mb-1 flex items-center gap-2 text-xs text-zinc-400">
                     Lesson title
                     {draft.type !== "code" && (
-                      <span className="rounded bg-violet-950 px-1.5 py-px text-[10px] text-violet-300">{TYPE_LABELS[draft.type]}</span>
+                      <span className="rounded bg-violet-950 px-1.5 py-px text-[10px] text-violet-300">
+                        {TYPE_LABELS[draft.type]}
+                        {isDocker && dockerMode === "daemon_verify" ? " lab" : ""}
+                      </span>
                     )}
                   </span>
                   <input value={draft.title} onChange={(e) => update({ title: e.target.value })} className={inputClass} />
@@ -537,13 +593,17 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                         )}
                       </div>
                     </div>
+                  </>
+                )}
+                {(draft.type === "code" || isDocker) && (
+                  <>
                     <label className="w-28">
                       <span className="mb-1 block text-xs text-zinc-400">Time limit (s)</span>
                       <input
                         type="number"
                         min={1}
-                        max={60}
-                        placeholder="10"
+                        max={isDocker ? 900 : 60}
+                        placeholder={isDocker ? "300" : "10"}
                         value={draft.timeoutMs ? draft.timeoutMs / 1000 : ""}
                         onChange={(e) => update({ timeoutMs: e.target.value ? Math.round(Number(e.target.value) * 1000) : undefined })}
                         className={inputClass}
@@ -620,7 +680,7 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                     title={CHECK_HINTS[draft.type]}
                     className="rounded bg-emerald-700 px-3 py-1.5 font-medium hover:bg-emerald-600 disabled:opacity-40"
                   >
-                    Check lesson
+                    {isDocker ? "Test Reference Solution" : "Check lesson"}
                   </button>
                 </div>
               </div>
@@ -646,7 +706,9 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                     <CapabilityToggle
                       label="Multi-file workspace"
                       description={
-                        draft.type !== "code"
+                        isDocker
+                          ? "Docker lessons always have a file tree (labs have no files)."
+                          : draft.type !== "code"
                           ? "Only available for code exercises."
                           : languages.length > 1
                             ? "Required while the lesson uses more than one language."
@@ -671,7 +733,7 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                   <button
                     key={t.id}
                     onClick={() => setTab(t.id)}
-                    className={`border-b-2 px-3 py-2 ${activeTab === t.id ? "border-indigo-500 text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}
+                    className={`shrink-0 border-b-2 px-3 py-2 whitespace-nowrap ${activeTab === t.id ? "border-indigo-500 text-zinc-100" : "border-transparent text-zinc-400 hover:text-zinc-200"}`}
                   >
                     {t.label}
                     {t.code && languages.length < 2 && (
@@ -695,6 +757,7 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                     referenceFiles={draft.referenceFiles ?? {}}
                     readOnly={caps.read_only_files ?? []}
                     ext={ext}
+                    docker={isDocker}
                     onChange={({ starterFiles, referenceFiles, readOnly }) =>
                       update({ starterFiles, referenceFiles, capabilities: { ...caps, read_only_files: readOnly } })
                     }
@@ -716,6 +779,15 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                       scenario={draft.simulation}
                     />
                   </div>
+                ) : activeTab === "docker" ? (
+                  <DockerSettings
+                    key={draft.id}
+                    path={`studio/${courseId}/${draft.id}/docker.json`}
+                    value={draft.docker}
+                    onChange={(docker) => update({ docker })}
+                    onSave={save}
+                    onSubmit={runCheck}
+                  />
                 ) : activeTab === "simulation" ? (
                   <SimulationSettings
                     key={draft.id}
@@ -751,7 +823,7 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                 )}
               </div>
 
-              {check && <CheckPanel check={check} onClose={() => setCheck(undefined)} />}
+              {check && <CheckPanel check={check} lab={isDocker && dockerMode === "daemon_verify"} onClose={() => setCheck(undefined)} />}
             </>
           )}
         </main>
@@ -825,7 +897,7 @@ function SimulationSettings({
   );
 }
 
-function CheckPanel({ check, onClose }: { check: studio.LessonCheckDetail; onClose: () => void }) {
+function CheckPanel({ check, lab, onClose }: { check: studio.LessonCheckDetail; lab?: boolean; onClose: () => void }) {
   return (
     <section className="max-h-72 shrink-0 overflow-auto border-t border-zinc-800 bg-zinc-950 p-4 text-sm">
       <div className="mb-3 flex items-center gap-3">
@@ -839,8 +911,8 @@ function CheckPanel({ check, onClose }: { check: studio.LessonCheckDetail; onClo
       {check.problem && <p className="mb-3 text-red-300">{check.problem}</p>}
       {check.warning && <p className="mb-3 text-amber-300">{check.warning}</p>}
       <div className="grid gap-6 md:grid-cols-2">
-        {check.reference && <RunSummary title="Reference solution (should pass)" result={check.reference} expectPass />}
-        {check.starter && <RunSummary title="Starter code (should fail)" result={check.starter} expectPass={false} />}
+        {check.reference && <RunSummary title={lab ? "Your fix on a fresh lab (should pass)" : "Reference solution (should pass)"} result={check.reference} expectPass />}
+        {check.starter && <RunSummary title={lab ? "The lab as learners get it (should fail)" : "Starter code (should fail)"} result={check.starter} expectPass={false} />}
         {check.referenceSim && <SimSummary title="solution.json (should pass)" result={check.referenceSim} expectPass />}
         {check.starterSim && <SimSummary title="starter.json (should fail)" result={check.starterSim} expectPass={false} />}
       </div>
@@ -856,7 +928,7 @@ function RunSummary({ title, result, expectPass }: { title: string; result: engi
       <h4 className="mb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">
         <span className={good ? "text-emerald-400" : "text-red-400"}>{good ? "✓" : "✗"}</span> {title}
       </h4>
-      {result.phase === "compile" ? (
+      {result.phase === "compile" && !result.docker ? (
         <pre className="overflow-auto rounded bg-zinc-900 p-2 font-mono text-xs whitespace-pre-wrap text-red-200">{result.stderr || "compile failed"}</pre>
       ) : result.error ? (
         <p className="text-red-300">{result.error}</p>
@@ -871,6 +943,11 @@ function RunSummary({ title, result, expectPass }: { title: string; result: engi
           </p>
           <TestList tests={result.tests} />
         </>
+      )}
+      {result.docker?.image && (
+        <div className="mt-3">
+          <LayerBreakdownBar image={result.docker.image} />
+        </div>
       )}
     </div>
   );
@@ -953,6 +1030,7 @@ function NewLessonForm({
         <option value="article">Article (reading)</option>
         <option value="quiz">Quiz</option>
         <option value="system-design">System design</option>
+        <option value="docker">Docker / Compose challenge</option>
       </select>
       {type === "code" && (
         <select value={language} onChange={(e) => setLanguage(e.target.value)} className={inputClass} aria-label="Language">

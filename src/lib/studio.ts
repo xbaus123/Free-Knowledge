@@ -2,7 +2,7 @@
 // `npm run dev:web`.
 import { isTauri } from "@tauri-apps/api/core";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
-import { EngineError, request, type Capabilities, type GradeResult, type SimResult, type SimulationConfig } from "./engine";
+import { EngineError, request, type Capabilities, type DockerSpec, type GradeResult, type SimResult, type SimulationConfig } from "./engine";
 
 export interface CourseMeta {
   title: string;
@@ -12,9 +12,11 @@ export interface CourseMeta {
   language?: string;
   /** Let learners bookmark where they are in the course. */
   bookmarks?: boolean;
+  /** Docker images the course's lessons use, offered to learners as one download. */
+  precache_images?: string[];
 }
 
-export type LessonType = "code" | "article" | "quiz" | "system-design";
+export type LessonType = "code" | "article" | "quiz" | "system-design" | "docker";
 
 export interface LessonSource {
   id: string;
@@ -49,6 +51,8 @@ export interface LessonSource {
   starterFiles?: Record<string, string>;
   /** Multi-file code lessons: your solution versions of the editable files. */
   referenceFiles?: Record<string, string>;
+  /** Docker lessons: how they're graded (config.json "docker"). */
+  docker?: DockerSpec;
 }
 
 /** A quiz question including its answer, as authors see it. */

@@ -13,40 +13,45 @@ interface Props {
   readOnly: string[];
   /** Extension for new files, e.g. "py". */
   ext: string;
+  /** Docker lessons: Dockerfiles and dotfiles, and go.mod or package.json are ordinary files. */
+  docker?: boolean;
   onChange: (next: { starterFiles: Record<string, string>; referenceFiles: Record<string, string>; readOnly: string[] }) => void;
   onSave: () => void;
   onSubmit: () => void;
 }
 
-// Mirrors the engine's rules (course.ValidFilePath / ReservedFilePath).
-const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/;
-function fileNameProblem(path: string, existing: Record<string, string>): string | undefined {
+// Mirrors the engine's rules (course.ValidFilePath / ReservedFor).
+const SEGMENT = /^[A-Za-z0-9_.][A-Za-z0-9._-]{0,63}$/;
+function fileNameProblem(path: string, existing: Record<string, string>, docker = false): string | undefined {
   const parts = path.split("/");
   if (!path) return "Enter a file name";
-  if (parts.length > 4 || path.length > 200 || parts.some((p) => !SEGMENT.test(p) || p.includes(".."))) {
+  if (parts.length > 4 || path.length > 200 || parts.some((p) => p === "." || !SEGMENT.test(p) || p.includes(".."))) {
     return "Use letters, digits, . _ - and / for folders (up to 4 deep)";
   }
   const base = parts[parts.length - 1];
-  if (path === "go.mod" || path === "package.json" || base.startsWith("solution_test.") || base.startsWith("fk_")) return "That name is reserved for the grader";
+  if (docker ? base.startsWith(".fk-") : path === "go.mod" || path === "package.json" || base.startsWith("solution_test.") || base.startsWith("fk_"))
+    return "That name is reserved for the grader";
   if (path in existing) return "That file already exists";
 }
 
 /** File tree plus editor for a multi-file lesson's starter or reference files. */
-export function MultiFileEditor({ mode, idPrefix, starterFiles, referenceFiles, readOnly, ext, onChange, onSave, onSubmit }: Props) {
+export function MultiFileEditor({ mode, idPrefix, starterFiles, referenceFiles, readOnly, ext, docker, onChange, onSave, onSubmit }: Props) {
   const paths = Object.keys(starterFiles).sort();
   const visible = mode === "starter" ? paths : paths.filter((p) => !readOnly.includes(p));
-  const [selected, setSelected] = useState(() => visible.find((p) => p.startsWith("solution.")) ?? visible[0] ?? "");
+  const [selected, setSelected] = useState(
+    () => visible.find((p) => p.startsWith("solution.")) ?? (docker ? visible.find((p) => p.split("/").pop() === "Dockerfile") : undefined) ?? visible[0] ?? "",
+  );
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const active = visible.includes(selected) ? selected : (visible[0] ?? "");
-  const problem = adding ? fileNameProblem(newName.trim(), starterFiles) : undefined;
+  const problem = adding ? fileNameProblem(newName.trim(), starterFiles, docker) : undefined;
 
   const emit = (patch: Partial<{ starterFiles: Record<string, string>; referenceFiles: Record<string, string>; readOnly: string[] }>) =>
     onChange({ starterFiles, referenceFiles, readOnly, ...patch });
 
   const addFile = () => {
     const path = newName.trim();
-    if (fileNameProblem(path, starterFiles)) return;
+    if (fileNameProblem(path, starterFiles, docker)) return;
     emit({ starterFiles: { ...starterFiles, [path]: "" } });
     setSelected(path);
     setAdding(false);
@@ -116,7 +121,7 @@ export function MultiFileEditor({ mode, idPrefix, starterFiles, referenceFiles, 
                   autoFocus
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder={`helpers.${ext}, app.js, index.html…`}
+                  placeholder={docker ? "Dockerfile, .dockerignore, compose.yaml…" : `helpers.${ext}, app.js, index.html…`}
                   className={inputClass}
                   aria-label="New file name"
                 />

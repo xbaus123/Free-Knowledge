@@ -1,5 +1,5 @@
-import Editor, { type OnMount } from "@monaco-editor/react";
-import { useRef } from "react";
+import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
+import { useEffect, useRef, useState } from "react";
 import { monacoLanguage } from "../lib/monaco";
 
 interface Props {
@@ -17,9 +17,20 @@ interface Props {
   autoFocus?: boolean;
   /** Locks editing, e.g. a lesson's read-only helper files. */
   readOnly?: boolean;
+  /** Problems to underline, e.g. a Dockerfile's lint failures (1-based lines). */
+  markers?: EditorMarker[];
 }
 
-export function CodeEditor({ path, language, value, onChange, onSubmit, onRun, onSave, autoFocus = true, readOnly = false }: Props) {
+type MonacoModel = import("monaco-editor").editor.ITextModel;
+
+export interface EditorMarker {
+  line: number;
+  message: string;
+  severity?: "error" | "warning";
+}
+
+export function CodeEditor({ path, language, value, onChange, onSubmit, onRun, onSave, autoFocus = true, readOnly = false, markers }: Props) {
+  const [monaco, setMonaco] = useState<Monaco>();
   // Monaco binds commands once at mount; read the latest callbacks through refs.
   const submitRef = useRef(onSubmit);
   submitRef.current = onSubmit;
@@ -35,7 +46,30 @@ export function CodeEditor({ path, language, value, onChange, onSubmit, onRun, o
     );
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current?.());
     if (autoFocus) editor.focus();
+    setMonaco(monaco);
   };
+
+  // Markers belong to the file's model, which Monaco keys by `path`.
+  useEffect(() => {
+    if (!monaco) return;
+    const model = monaco.editor.getModels().find((m: MonacoModel) => m.uri.path === monaco.Uri.parse(path).path);
+    if (!model) return;
+    monaco.editor.setModelMarkers(
+      model,
+      "freeknowledge",
+      (markers ?? []).map((m) => {
+        const line = Math.min(Math.max(1, m.line), model.getLineCount());
+        return {
+          startLineNumber: line,
+          endLineNumber: line,
+          startColumn: model.getLineFirstNonWhitespaceColumn(line) || 1,
+          endColumn: model.getLineMaxColumn(line),
+          message: m.message,
+          severity: m.severity === "warning" ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error,
+        };
+      }),
+    );
+  }, [monaco, path, value, markers]);
 
   return (
     <Editor

@@ -5,11 +5,14 @@ import { languageForPath } from "../lib/monaco";
 import { classifyGrade, LessonTelemetry, telemetryAllowed } from "../lib/telemetry";
 import { AskClaudeButton } from "./AskClaudeButton";
 import { BookmarkIcon } from "./BookmarkIcon";
-import { CodeEditor } from "./CodeEditor";
+import { CodeEditor, type EditorMarker } from "./CodeEditor";
 import { FileTree, LockIcon } from "./FileTree";
 import { FindBar } from "./FindBar";
 import { InsightsButton } from "./InsightsButton";
 import { ScratchpadModal } from "./ScratchpadModal";
+import { DockerStatusBanner } from "./docker/DockerStatusBanner";
+import { fileProblems } from "./docker/format";
+import { LabPanel, type LabState } from "./docker/LabPanel";
 import { SimulationPanel } from "./design/SimulationPanel";
 import { parseGraph, SystemCanvas } from "./design/SystemCanvas";
 import { TimelineScrubber } from "./design/TimelineScrubber";
@@ -78,6 +81,16 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
   const isDesign = engine.isDesignLesson(lesson);
   const isArticle = engine.isArticleLesson(lesson);
   const isQuiz = engine.isQuizLesson(lesson);
+  const isDocker = engine.isDockerLesson(lesson);
+  // Docker labs: learners fix real containers in their own terminal.
+  const isLab = engine.isDockerLab(lesson);
+  const [dockerStatus, setDockerStatus] = useState<engine.DockerStatus>();
+  const [labState, setLabState] = useState<LabState>("idle");
+  const [labError, setLabError] = useState<string>();
+  // Docker lessons with a Compose file: its topology, parsed as it's edited.
+  const [topology, setTopology] = useState<engine.Topology>();
+  // Files edited since the last grade, whose lint markers are out of date.
+  const [editedSinceGrade, setEditedSinceGrade] = useState<Set<string>>(new Set());
   // Quizzes save the last answers as {"answers": [...]}; quizzes that save
   // progress also keep unanswered questions (null) and, with immediate
   // feedback, the wrong options already tried ("tried").
@@ -86,7 +99,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
 
   // Capabilities
   const caps = lesson?.capabilities;
-  const multiFile = !!caps?.multi_file && lesson?.kind === "code";
+  const multiFile = !!caps?.multi_file && (lesson?.kind === "code" || (isDocker && !isLab));
   // Multi-file lessons: every file's current content (read-only ones included).
   const [files, setFiles] = useState<Record<string, string>>({});
   const filesRef = useRef(files);
@@ -127,6 +140,10 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
     setSimResult(undefined);
     setChaos({ nodes: [], edges: [] });
     setPlaying(false);
+    setLabState("idle");
+    setLabError(undefined);
+    setTopology(undefined);
+    setEditedSinceGrade(new Set());
     Promise.all([engine.lesson(courseId, lessonId), engine.lessonProgress(courseId, lessonId)])
       .then(([l, p]) => {
         if (stale) return;
@@ -138,8 +155,11 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
           filesRef.current = all;
           setFiles(all);
           codeRef.current = editableFilesJSON(l, all);
-          // Open the main language's solution file first.
+          // Open the main language's solution file first (a Docker lesson's
+          // Compose file or Dockerfile).
           const first =
+            l.files.find((f) => !f.readOnly && engine.isDockerLesson(l) && f.path === l.docker?.compose_file) ??
+            l.files.find((f) => !f.readOnly && engine.isDockerLesson(l) && f.path === dockerfilePath(l.docker)) ??
             l.files.find((f) => !f.readOnly && f.path === `solution.${extension(l.language)}`) ??
             l.files.find((f) => !f.readOnly && f.path.startsWith("solution.")) ??
             l.files.find((f) => !f.readOnly) ??
@@ -147,6 +167,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
           setActiveFile(first.path);
           setOpenTabs([first.path]);
         }
+        if (engine.isDockerLab(l)) codeRef.current = '{"files":{}}';
         setCode(codeRef.current);
         setSaveState("saved");
       })
@@ -256,7 +277,9 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
     setOutput([]);
     setGrade(undefined);
     setRunError(undefined);
-    setTab("tests");
+    // Docker builds take a while: show their output as it streams.
+    const docker = engine.isDockerLesson(lesson);
+    setTab(docker ? "output" : "tests");
     const handlers: engine.StreamHandlers = {
       onOutput: (stream, text) =>
         setOutput((o) => {
@@ -264,13 +287,17 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
           return last?.stream === stream ? [...o.slice(0, -1), { stream, text: last.text + text }] : [...o, { stream, text }];
         }),
     };
-    const { result, cancel } = lesson.capabilities.multi_file
+    const { result, cancel } = engine.isDockerLab(lesson)
+      ? engine.submitFilesStreaming(courseId, lessonId, {}, handlers)
+      : lesson.capabilities.multi_file
       ? engine.submitFilesStreaming(courseId, lessonId, JSON.parse(codeRef.current).files, handlers)
       : engine.submitStreaming(courseId, lessonId, codeRef.current, handlers);
     cancelRef.current = cancel;
     try {
       const g = await result;
       setGrade(g);
+      setEditedSinceGrade(new Set());
+      if (docker) setTab("tests");
       telemetry.current?.submission(classifyGrade(g));
       setSaveState("saved");
       refreshProgress();
@@ -420,9 +447,63 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
   };
   const onFileChange = (path: string, value: string) => {
     if (!lesson || readOnlyFiles.has(path)) return;
+    if (isDocker) setEditedSinceGrade((s) => (s.has(path) ? s : new Set(s).add(path)));
     filesRef.current = { ...filesRef.current, [path]: value };
     setFiles(filesRef.current);
     onCodeChange(editableFilesJSON(lesson, filesRef.current));
+  };
+
+  // --- Docker ---
+  const composePath = isDocker && !isLab ? lesson?.docker?.compose_file : undefined;
+  const composeText = composePath ? files[composePath] : undefined;
+  useEffect(() => {
+    if (composeText === undefined) return;
+    const id = window.setTimeout(() => {
+      engine.composeTopology(composeText).then(setTopology, () => {}); // keep the last good one while it's mid-edit
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [composeText]);
+
+  // Lint problems ("Dockerfile:3: …") as editor underlines, until the file is edited.
+  const markers: Record<string, EditorMarker[]> = {};
+  if (isDocker && grade) {
+    const failing = grade.tests.filter((t) => t.status !== "pass").map((t) => t.message);
+    for (const p of fileProblems(failing)) {
+      if (!editedSinceGrade.has(p.path)) (markers[p.path] ??= []).push({ line: p.line, message: p.message });
+    }
+  }
+
+  const labJob = async (kind: "reset" | "clean") => {
+    if (!lesson || cancelRef.current) return;
+    setLabState(kind === "reset" ? "resetting" : "cleaning");
+    setLabError(undefined);
+    setRunError(undefined);
+    if (kind === "reset") {
+      setGrade(undefined);
+      setOutput([]);
+      setTab("output");
+    }
+    const { result, cancel } =
+      kind === "reset"
+        ? engine.resetLab(courseId, lessonId, {
+            onOutput: (stream, text) =>
+              setOutput((o) => {
+                const last = o[o.length - 1];
+                return last?.stream === stream ? [...o.slice(0, -1), { stream, text: last.text + text }] : [...o, { stream, text }];
+              }),
+          })
+        : engine.cleanLab(courseId, lessonId);
+    cancelRef.current = cancel;
+    try {
+      await result;
+      setLabState(kind === "reset" ? "ready" : "cleaned");
+      if (kind === "reset") setOutput((o) => [...o, { stream: "info", text: "Lab ready. Fix it from your terminal, then click Verify My Fix." }]);
+    } catch (e) {
+      setLabState("idle");
+      if (!String(e).includes("cancelled")) setLabError(e instanceof Error ? e.message : String(e));
+    } finally {
+      cancelRef.current = undefined;
+    }
   };
 
   const reset = async () => {
@@ -603,6 +684,9 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
         </div>
       </header>
 
+      {isDocker && lesson && (
+        <DockerStatusBanner key={courseId} courseId={courseId} needsCompose={!!lesson.docker?.compose_file} onStatus={setDockerStatus} />
+      )}
       {loadError ? (
         <div className="p-6 text-red-400">{loadError}</div>
       ) : isArticle && lesson ? (
@@ -665,7 +749,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                 <div className="flex h-full flex-col">
                   <div className="flex h-10 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-950 px-3 text-sm">
                     <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs text-zinc-300">
-                      {isDesign ? "architecture" : multiFile ? `${lesson?.files?.length ?? 0} files` : `solution.${extension(lesson?.language)}`}
+                      {isDesign ? "architecture" : isLab ? "docker lab" : multiFile ? `${lesson?.files?.length ?? 0} files` : `solution.${extension(lesson?.language)}`}
                     </span>
                     <SaveIndicator state={saveState} />
                     <div className="ml-auto flex items-center gap-2">
@@ -683,7 +767,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                           runError={runError}
                         />
                       )}
-                      {confirmReset ? (
+                      {isLab ? null : confirmReset ? (
                         <>
                           <span className="text-xs text-zinc-400">Replace your {isDesign ? "diagram" : "code"} with the starter?</span>
                           <button onClick={reset} className="rounded bg-red-700 px-2 py-1 text-xs hover:bg-red-600">
@@ -720,7 +804,12 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                       )}
                       <button
                         onClick={submit}
-                        disabled={running || !lesson || !!lesson.problems?.length}
+                        disabled={
+                          running ||
+                          !lesson ||
+                          !!lesson.problems?.length ||
+                          (isLab && (labState === "resetting" || labState === "cleaning" || dockerStatus?.available === false))
+                        }
                         title="⌘ Enter"
                         className="rounded bg-indigo-600 px-3 py-1 font-medium hover:bg-indigo-500 disabled:opacity-40"
                       >
@@ -732,9 +821,21 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                               : lesson?.simulation?.kind === "fencing"
                                 ? "▶ Run Scenario"
                                 : "▶ Simulate Traffic"
-                          : running
-                            ? "Running…"
-                            : "▶ Run tests"}
+                          : isLab
+                            ? running
+                              ? "Verifying…"
+                              : "✓ Verify My Fix"
+                            : isDocker
+                              ? running
+                                ? lesson?.docker?.mode === "dockerfile_lint"
+                                  ? "Checking…"
+                                  : "Building…"
+                                : lesson?.docker?.mode === "dockerfile_lint"
+                                  ? "▶ Check Dockerfile"
+                                  : "▶ Build & Test"
+                              : running
+                                ? "Running…"
+                                : "▶ Run tests"}
                       </button>
                     </div>
                   </div>
@@ -771,6 +872,16 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                           />
                         )}
                       </div>
+                    )}
+                    {lesson && isLab && (
+                      <LabPanel
+                        spec={lesson.docker}
+                        available={dockerStatus?.available}
+                        state={labState}
+                        error={labError}
+                        onReset={() => void labJob("reset")}
+                        onClean={() => void labJob("clean")}
+                      />
                     )}
                     {lesson && multiFile && (
                       <div className="flex h-full">
@@ -816,12 +927,13 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                               onSubmit={submit}
                               onRun={runnable ? runCode : undefined}
                               readOnly={readOnlyFiles.has(activeFile)}
+                              markers={markers[activeFile]}
                             />
                           </div>
                         </div>
                       </div>
                     )}
-                    {lesson && !isDesign && !multiFile && (
+                    {lesson && !isDesign && !multiFile && !isLab && (
                       <CodeEditor
                         path={`${courseId}/${lessonId}/solution.${extension(lesson.language)}`}
                         language={lesson.language}
@@ -860,6 +972,16 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                     running={running}
                     error={runError}
                     onNext={next ? () => onOpenLesson(next.id) : undefined}
+                    topology={isDocker ? (topology ?? grade?.docker?.topology) : undefined}
+                    emptyHint={
+                      isLab
+                        ? "Reset the lab, fix it from your terminal, then click Verify My Fix to check it."
+                        : isDocker
+                          ? lesson?.docker?.mode === "dockerfile_lint"
+                            ? "Check your Dockerfile with ⌘ Enter. Nothing is built."
+                            : "Build & Test (⌘ Enter) builds your image, runs it, and checks it. Its output streams to Build output."
+                          : undefined
+                    }
                   />
                 )}
               </Panel>
@@ -921,6 +1043,12 @@ function parseQuizAnswers(saved: string | null): SavedQuiz | undefined {
     // not saved, or not JSON
   }
   return undefined;
+}
+
+/** Where a Docker lesson's Dockerfile is, relative to the lesson's files. */
+function dockerfilePath(spec?: engine.DockerSpec) {
+  const dir = spec?.context_dir && spec.context_dir !== "." ? spec.context_dir.replace(/\/$/, "") + "/" : "";
+  return dir + (spec?.dockerfile || "Dockerfile");
 }
 
 function extension(language?: string) {

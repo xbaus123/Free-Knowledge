@@ -17,7 +17,7 @@ type dockerTpl struct {
 const dockerMarkdownTemplate = `# %s
 
 Explain the Docker idea here. Learners edit the files on the right and click
-**Submit**: the engine lints the Dockerfile, builds the image on their machine,
+**Build & Test**: the engine lints the Dockerfile, builds the image on their machine,
 starts it, and checks it over HTTP.
 
 ## Your task
