@@ -64,6 +64,7 @@ import (
 	"slices"
 	"strings"
 
+	"freeknowledge/engine/internal/docker"
 	"freeknowledge/engine/internal/runner"
 	"freeknowledge/engine/internal/simulator"
 )
@@ -100,6 +101,9 @@ type courseFile struct {
 	// read) to come back to, whether or not they've completed it.
 	Bookmarks bool     `json:"bookmarks"`
 	Lessons   []string `json:"lessons"`
+	// PrecacheImages are Docker images the course's lessons use, offered as
+	// a one-click pull so lessons run without waiting on the network.
+	PrecacheImages []string `json:"precache_images"`
 }
 
 type lessonConfig struct {
@@ -123,6 +127,8 @@ type lessonConfig struct {
 	SaveProgress bool         `json:"save_progress"`
 	Options      []string     `json:"options"` // quiz with one question (short form)
 	Capabilities Capabilities `json:"capabilities"`
+	// Docker configures a docker lesson's grading (see docker.Spec).
+	Docker *docker.Spec `json:"docker"`
 }
 
 // Capabilities are optional per-lesson features.
@@ -151,17 +157,18 @@ const (
 	maxPathDepth       = 4
 )
 
-var pathSegment = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$`)
+var pathSegment = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9._-]{0,63}$`)
 
 // ValidFilePath reports whether p is a safe relative path for a lesson file:
-// slash-separated, no "..", at most a few folders deep.
+// slash-separated, no "." or ".." segments, at most a few folders deep.
+// Dotfiles such as .dockerignore and .env are allowed.
 func ValidFilePath(p string) bool {
 	parts := strings.Split(p, "/")
 	if len(parts) > maxPathDepth || len(p) > 200 {
 		return false
 	}
 	for _, seg := range parts {
-		if !pathSegment.MatchString(seg) || strings.Contains(seg, "..") {
+		if seg == "." || !pathSegment.MatchString(seg) || strings.Contains(seg, "..") {
 			return false
 		}
 	}
@@ -281,6 +288,7 @@ const (
 	KindSystemDesign = "system-design"
 	KindArticle      = "article"
 	KindQuiz         = "quiz"
+	KindDocker       = "docker"
 )
 
 type Course struct {
@@ -291,11 +299,13 @@ type Course struct {
 	Version     string `json:"version,omitempty"`
 	Language    string `json:"language,omitempty"`
 	// Bookmarks: learners can bookmark where they are in the course.
-	Bookmarks bool            `json:"bookmarks,omitempty"`
-	Source    string          `json:"source"`
-	Lessons   []LessonSummary `json:"lessons"`
-	Problems  []string        `json:"problems,omitempty"`
-	Dir       string          `json:"-"`
+	Bookmarks bool `json:"bookmarks,omitempty"`
+	// PrecacheImages are the Docker images the course needs locally.
+	PrecacheImages []string        `json:"precacheImages,omitempty"`
+	Source         string          `json:"source"`
+	Lessons        []LessonSummary `json:"lessons"`
+	Problems       []string        `json:"problems,omitempty"`
+	Dir            string          `json:"-"`
 }
 
 type LessonSummary struct {
@@ -328,6 +338,8 @@ type Lesson struct {
 	// half-finished quiz picks up where the learner left off.
 	SaveProgress bool         `json:"saveProgress,omitempty"`
 	Capabilities Capabilities `json:"capabilities"`
+	// Docker is a docker lesson's grading setup (paths and assertions).
+	Docker *docker.Spec `json:"docker,omitempty"`
 	// Files is the starting workspace of a multi-file code lesson.
 	Files []LessonFile `json:"files,omitempty"`
 	Dir   string       `json:"-"`
@@ -415,7 +427,7 @@ func loadCourse(root Root, id string) (*Course, error) {
 		return c, nil
 	}
 	c.Title, c.Description, c.Author, c.Version, c.Language = cf.Title, cf.Description, cf.Author, cf.Version, cf.Language
-	c.Bookmarks = cf.Bookmarks
+	c.Bookmarks, c.PrecacheImages = cf.Bookmarks, cf.PrecacheImages
 	if c.Title == "" {
 		c.Title = id
 	}
@@ -462,6 +474,7 @@ func loadLesson(c *Course, id string) (*Lesson, error) {
 			l.Title, l.TimeoutMs, l.MaxLatencyMs, l.Questions = cfg.Title, cfg.TimeoutMs, cfg.MaxLatencyMs, cfg.Questions
 			l.Capabilities, l.MaxBudget, l.Simulation = cfg.Capabilities, cfg.MaxBudget, cfg.Simulation
 			l.ImmediateFeedback, l.SaveProgress = cfg.ImmediateFeedback, cfg.SaveProgress
+			l.Docker = cfg.Docker
 			if len(l.Questions) == 0 && len(cfg.Options) > 0 {
 				l.Questions = []QuizQuestion{{Options: cfg.Options}}
 			}
@@ -508,6 +521,9 @@ func loadLesson(c *Course, id string) (*Lesson, error) {
 		return l, nil
 	case KindArticle:
 		l.Language, l.Languages = "", nil
+		return l, nil
+	case KindDocker:
+		loadDockerLesson(l, dir)
 		return l, nil
 	case KindQuiz:
 		l.Language, l.Languages = "", nil
@@ -645,6 +661,45 @@ func loadLessonFiles(l *Lesson, dir string, lang runner.Language) {
 	}
 	if st, err := os.Stat(filepath.Join(dir, "reference")); err == nil && st.IsDir() {
 		l.ReferenceDir = filepath.Join(dir, "reference")
+	}
+}
+
+// loadDockerLesson reads a docker lesson: its files live in starter/ (the
+// Dockerfile, .dockerignore, Compose file, app source) with the author's
+// versions in reference/, like a multi-file code lesson.
+func loadDockerLesson(l *Lesson, dir string) {
+	l.Language, l.Languages = "", nil
+	l.Capabilities.MultiFile = true
+	if l.TimeoutMs <= 0 {
+		l.TimeoutMs = docker.DefaultTimeoutMs
+	} else if l.TimeoutMs > docker.MaxTimeoutMs {
+		l.Problems = append(l.Problems, fmt.Sprintf("timeoutMs can be at most %d for docker lessons", docker.MaxTimeoutMs))
+	}
+	if l.Docker == nil {
+		l.Problems = append(l.Problems, `docker lesson needs a "docker" block in config.json`)
+		return
+	}
+	spec := l.Docker.WithDefaults()
+	l.Docker = &spec
+	if err := spec.Validate(); err != nil {
+		l.Problems = append(l.Problems, "config.json docker: "+strings.ReplaceAll(err.Error(), "\n", "; "))
+	}
+	if st, err := os.Stat(filepath.Join(dir, "starter")); err != nil || !st.IsDir() {
+		if spec.Mode != docker.ModeDaemon {
+			l.Problems = append(l.Problems, "starter/ is missing")
+		}
+		return
+	}
+	loadLessonFiles(l, dir, runner.Language{})
+	have := map[string]bool{}
+	for _, f := range l.Files {
+		have[f.Path] = true
+	}
+	if spec.Mode != docker.ModeDaemon && !spec.HasCompose() && !have[spec.DockerfilePath()] {
+		l.Problems = append(l.Problems, fmt.Sprintf("starter/%s is missing", spec.DockerfilePath()))
+	}
+	if spec.HasCompose() && !have[spec.ComposeFile] {
+		l.Problems = append(l.Problems, fmt.Sprintf("starter/%s is missing", spec.ComposeFile))
 	}
 }
 
