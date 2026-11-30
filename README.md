@@ -20,7 +20,7 @@ A free, open-source, offline-first desktop app for learning programming, systems
 
 - `src/`: React frontend. `src/lib/engine.ts` is the engine client; `src/components/` has the home screen and lesson workspace.
 - `src-tauri/`: Rust shell. It starts the engine with a random per-launch token and gives that token to the webview through the `engine_info` command.
-- `sidecar-go/`: the engine. `internal/runner` runs code, `internal/course` reads course packs, `internal/grader` runs hidden tests, `internal/progress` stores progress in SQLite, `internal/studio` edits courses and reads/writes `.dojo` files, `internal/simulator` runs system design traffic simulations, and `internal/server` handles HTTP/WS, auth, and CORS.
+- `sidecar-go/`: the engine. `internal/runner` runs code, `internal/course` reads course packs, `internal/grader` runs hidden tests, `internal/progress` stores progress in SQLite, `internal/studio` edits courses and reads/writes `.dojo` files, `internal/simulator` runs system design traffic simulations, `internal/docker` grades Docker and Compose lessons against the local Docker daemon, and `internal/server` handles HTTP/WS, auth, and CORS.
 - `courses/`: course packs bundled with the app.
 - `scripts/build-sidecar.mjs`: compiles the engine to `src-tauri/binaries/engine-<target-triple>`.
 
@@ -42,7 +42,9 @@ A free, open-source, offline-first desktop app for learning programming, systems
 | PUT / DELETE | `/courses/{course}/lessons/{lesson}/progress/code` | token | Autosave `{code}`, or reset to the starter |
 | POST | `/simulate` | token | `{course?, lesson?, graph: {nodes, edges}}` → `{passed, message, issues, metrics, nodes}`; with a lesson, its targets apply and progress is recorded |
 | POST, PUT, DELETE | `/studio/...` | token | Creator Studio: create and edit courses and lessons (user courses only), `check` a lesson, `export` a course to a `.dojo` path, `import` one |
-| GET | `/ws/run?token=…` | token | Send `{"type":"run",…}` or `{"type":"submit","course","lesson","code"}`; receive streamed `output` messages, then a `result` or `grade` message. Send `{"type":"cancel"}` to stop. |
+| GET | `/docker/status?course=…` | token | `{available, version, compose, error?, missingImages}`; `missingImages` are the course's `precache_images` not yet downloaded |
+| POST | `/docker/compose/topology` | token | `{content}` (a Compose file) → `{services, networks, volumes}` for the topology diagram |
+| GET | `/ws/run?token=…` | token | Send `{"type":"run",…}` or `{"type":"submit","course","lesson","code"}`; receive streamed `output` messages, then a `result` or `grade` message. Send `{"type":"cancel"}` to stop. Docker jobs: `{"type":"docker_pull","course"}` (→ `pull_progress` messages, then `pull_done`), `{"type":"lab_reset","course","lesson"}` (→ `output`, then `lab_ready`), `{"type":"lab_clean",…}` (→ `lab_cleaned`). A docker lesson's `grade` adds `docker: {image: {sizeBytes, budgetBytes, layers}, topology, logs}`. |
 
 Supported languages: Python, JavaScript (Node), Go, C (gcc), Rust (rustc).
 
@@ -123,6 +125,38 @@ Set `"type": "system-design"` in a lesson's `config.json`, with `maxLatencyMs` a
 Learners can double-click a node to change its settings (a server's connection pool, a database's sync/async replication, a load balancer's algorithm). Every run returns a **timeline** of frames (per-node CPU, pool use, and queue; per-connection traffic) plus events, which the canvas replays with glowing hot spots and a scrubber. The **Chaos** toolkit crashes nodes or cuts connections 30% into the run: load balancers route around failures after health checks notice, and replicated databases fail over. Chaos runs are experiments and don't count as lesson attempts.
 
 See `courses/system-design`. In development the app reads `courses/` live; user courses go in the app data folder (`~/Library/Application Support/dev.freeknowledge.app/courses` on macOS).
+
+### Docker lessons
+
+Set `"type": "docker"` and add a `"docker"` block to `config.json`. These lessons need Docker running locally (Docker Desktop, Colima, OrbStack, …), except lint-only ones. The files learners edit (`Dockerfile`, `.dockerignore`, `docker-compose.yml`, app source) go in `starter/`, and your versions go in `reference/`, like a multi-file lesson. Learners edit the starter files; they can't add new ones, so include an empty `.dockerignore` if the lesson asks for one.
+
+```json
+{
+  "type": "docker",
+  "timeoutMs": 300000,
+  "docker": {
+    "mode": "docker_runtime",
+    "context_dir": ".", "dockerfile": "Dockerfile", "compose_file": "docker-compose.yml",
+    "lint_rules": { "require_multistage": true, "require_non_root_user": true, "forbid_latest_tag": true,
+                    "require_healthcheck": true, "require_dockerignore": true, "forbidden_instructions": ["ADD"] },
+    "build_assertions": { "max_size_mb": 30, "max_layers": 8, "expected_exposed_ports": ["8080"], "expected_env": { "PORT": "8080" } },
+    "runtime_assertions": {
+      "http_checks": [{ "service": "web", "port": 8080, "path": "/health", "expect_status": 200, "body_contains": "ok" }],
+      "network_checks": [{ "from": "web", "to": "db", "port": 5432, "expect": "reachable" }],
+      "volume_persistence_checks": [{ "service": "db", "write": ["sh", "-c", "echo x > /data/f"], "read": ["cat", "/data/f"], "expect_stdout": "x" }],
+      "exec_checks": [{ "service": "web", "command": ["id", "-u"], "expect_exit_code": 0, "stdout_matches": "^[1-9]" }]
+    }
+  }
+}
+```
+
+The modes build on each other. `dockerfile_lint` only reads the files. `docker_build` also builds the image with BuildKit, streaming the build output, then checks `build_assertions` and returns a breakdown of the final image's layers (a multi-stage build's earlier stages aren't in it). Sizes are the layers' uncompressed total, in MB of 10⁶ bytes as `docker images` shows them. `docker_runtime` also starts the stack and runs the checks: without a Compose file the image runs as one container, service `app` (configure it with `"container": {"env", "command", "volumes"}`). Network checks run `nc`/`nslookup` from a busybox container sharing the source service's network. Volume checks write data, recreate the containers, and read it back.
+
+Every run gets its own Compose project (`fk-<session>`) and labels on everything it creates (`com.freeknowledge.ephemeral=true`, `com.freeknowledge.session=<id>`). Published ports are moved to random ports on 127.0.0.1, and `container_name` is dropped, so runs never collide. Afterwards `docker compose down -v --remove-orphans` runs, then a sweep by label, whether the run passed or failed; the engine also sweeps leftovers when it starts. Compose files that would reach the host (privileged, host networking or PID, `cap_add`, devices, the Docker socket, bind mounts outside the lesson files) are refused before anything runs.
+
+`daemon_verify` lessons are troubleshooting drills on the learner's own Docker. `setup` declares networks, volumes, and containers (all named `fk-…`, ports on 127.0.0.1 above 1024, no scripts) to create in a broken state; **Reset Lab Environment** creates them. The learner fixes things with `docker` commands in their terminal, and **Verify My Fix** checks `assertions` (`container_running`, `container_healthy`, `network_attached`, `port_published`, `volume_mounted`) without changing anything. `solution` is your fix as `docker` commands, which **Check lesson** runs after a reset; only a few commands are allowed (start, stop, rm, run, network connect, …), and only on `fk-` resources.
+
+A course's `course.json` can list `"precache_images": ["alpine:3.20", "python:3.12-slim"]`; the app offers to pull missing ones in one click. `sidecar-go/internal/docker/spec.go` documents every field.
 
 ## Creator Studio and `.dojo` files
 

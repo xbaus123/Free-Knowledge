@@ -37,6 +37,23 @@ type CourseMeta struct {
 	Language    string `json:"language,omitempty"`
 	// Bookmarks lets learners bookmark where they are in the course.
 	Bookmarks bool `json:"bookmarks,omitempty"`
+	// PrecacheImages are Docker images the course's lessons need. In an
+	// update, leaving it out keeps the current list; [] clears it.
+	PrecacheImages []string `json:"precache_images,omitempty"`
+}
+
+var imageRef = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:@-]{0,254}$`)
+
+func validateImages(images []string) error {
+	if len(images) > 20 {
+		return errors.New("a course can pre-cache at most 20 images")
+	}
+	for _, ref := range images {
+		if !imageRef.MatchString(ref) {
+			return fmt.Errorf("%q isn't an image reference like alpine:3.20", ref)
+		}
+	}
+	return nil
 }
 
 type courseFile struct {
@@ -181,6 +198,9 @@ func (s *Studio) CreateCourse(meta CourseMeta) (string, error) {
 	if strings.TrimSpace(meta.Title) == "" {
 		return "", errors.New("title is required")
 	}
+	if err := validateImages(meta.PrecacheImages); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(s.Root, 0o755); err != nil {
 		return "", err
 	}
@@ -205,6 +225,12 @@ func (s *Studio) UpdateCourse(id string, meta CourseMeta, order []string) error 
 	}
 	cf, err := s.readCourseFile(c)
 	if err != nil {
+		return err
+	}
+	if meta.PrecacheImages == nil {
+		meta.PrecacheImages = cf.PrecacheImages
+	}
+	if err := validateImages(meta.PrecacheImages); err != nil {
 		return err
 	}
 	cf.CourseMeta = meta

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"freeknowledge/engine/internal/course"
+	"freeknowledge/engine/internal/docker"
 	"freeknowledge/engine/internal/grader"
 	"freeknowledge/engine/internal/simulator"
 )
@@ -82,6 +83,17 @@ func (s *Studio) CheckLesson(ctx context.Context, courseID, lessonID string) (Le
 		return d, nil
 	case l.Kind == course.KindSystemDesign:
 		return checkDesignLesson(l, d)
+	case l.Kind == course.KindDocker:
+		// Graded below like code: the reference (or a lab's solution
+		// commands) must pass, and the starter (or the reset lab) should fail.
+		if l.ReferenceDir == "" && l.Docker.Mode != docker.ModeDaemon {
+			d.Problem = "add reference/ files so the lesson can be checked"
+			return d, nil
+		}
+		if l.Docker.Mode == docker.ModeDaemon && len(l.Docker.DaemonVerify.Solution) == 0 {
+			d.Problem = `add the fix as docker commands in "daemon_verify.solution" so the lab can be checked`
+			return d, nil
+		}
 	case l.Kind != course.KindCode:
 		d.OK = true
 		return d, nil
@@ -97,6 +109,9 @@ func (s *Studio) CheckLesson(ctx context.Context, courseID, lessonID string) (Le
 	d.Reference = &ref
 	if !ref.Passed {
 		d.Problem = "the reference solution doesn't pass the tests"
+		if l.Kind == course.KindDocker && ref.Error != "" {
+			d.Problem = ref.Error // e.g. Docker isn't running
+		}
 		return d, nil
 	}
 	d.OK = true

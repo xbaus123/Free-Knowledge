@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"freeknowledge/engine/internal/course"
+	"freeknowledge/engine/internal/docker"
 	"freeknowledge/engine/internal/runner"
 )
 
@@ -56,6 +57,9 @@ type Result struct {
 	runner.Result
 	Passed bool         `json:"passed"`
 	Tests  []TestResult `json:"tests"`
+	// Docker is a docker lesson's image layers, Compose topology, and
+	// container logs.
+	Docker *docker.Report `json:"docker,omitempty"`
 }
 
 var ErrNoReference = errors.New("lesson has no reference solution")
@@ -169,6 +173,12 @@ func GradeFiles(ctx context.Context, l *course.Lesson, submitted map[string]stri
 		return Result{Result: runner.Result{Phase: runner.PhaseRun}, Passed: true, Tests: []TestResult{{Name: "Read the article", Status: StatusPass}}}, nil
 	case course.KindQuiz:
 		return Result{}, errors.New("quiz lessons are graded by answer, not code")
+	case course.KindDocker:
+		files, err := workspaceFiles(l, runner.Language{}, submitted)
+		if err != nil {
+			return Result{}, err
+		}
+		return gradeDocker(ctx, l, files, onOutput), nil
 	default:
 		return Result{}, fmt.Errorf("lesson type %q can't be graded here", l.Kind)
 	}
@@ -421,6 +431,9 @@ func CheckAnswer(l *course.Lesson, question int, answer QuizResponse) (TestResul
 // Validate grades the lesson's reference solution. Authors use this to prove
 // their tests pass before publishing.
 func Validate(ctx context.Context, l *course.Lesson, onOutput runner.OutputFunc) (Result, error) {
+	if l.Kind == course.KindDocker && l.Valid() {
+		return validateDocker(ctx, l, onOutput)
+	}
 	lang, _ := runner.Lookup(l.Language)
 	files := map[string]string{}
 	if l.ReferenceFile != "" {
@@ -446,6 +459,9 @@ func Validate(ctx context.Context, l *course.Lesson, onOutput runner.OutputFunc)
 // GradeStarter grades the lesson's starting files unchanged. Authors use it
 // to confirm the tests don't already pass.
 func GradeStarter(ctx context.Context, l *course.Lesson, onOutput runner.OutputFunc) (Result, error) {
+	if l.Kind == course.KindDocker && l.Valid() {
+		return starterDocker(ctx, l, onOutput)
+	}
 	if l.Capabilities.MultiFile {
 		return GradeFiles(ctx, l, nil, onOutput)
 	}

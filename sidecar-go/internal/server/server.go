@@ -77,6 +77,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /simulate/catalog", s.requireToken(http.HandlerFunc(s.handleCatalog)))
 	s.studioRoutes(mux)
 	s.telemetryRoutes(mux)
+	s.dockerRoutes(mux)
 	return s.guard(mux)
 }
 
@@ -153,6 +154,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 //	client → {"type":"run", ...runner.Request}
 //	      or {"type":"submit","course":"…","lesson":"…","code":"…"}
 //	      or {"type":"validate","course":"…","lesson":"…"}
+//	      or a Docker job: docker_pull, lab_reset, lab_clean (see wsDockerJob)
 //	server → {"type":"output","phase":"run","stream":"stdout","data":"..."} (repeated)
 //	server → {"type":"result", ...runner.Result} for run,
 //	         {"type":"grade", ...grader.Result} for submit/validate,
@@ -247,8 +249,11 @@ func (s *Server) handleRunWS(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	default:
-		conn.Close(websocket.StatusPolicyViolation, "unknown message type")
-		return
+		if !isDockerJob(first.Type) {
+			conn.Close(websocket.StatusPolicyViolation, "unknown message type")
+			return
+		}
+		reply, err = s.wsDockerJob(ctx, conn, first, onOutput)
 	}
 	if err != nil {
 		_ = wsjson.Write(ctx, conn, map[string]string{"type": "error", "error": err.Error()})

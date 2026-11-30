@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"freeknowledge/engine/internal/course"
+	"freeknowledge/engine/internal/docker"
 	"freeknowledge/engine/internal/progress"
 	"freeknowledge/engine/internal/runner"
 	"freeknowledge/engine/internal/server"
@@ -103,6 +104,11 @@ func run(addr string, watchStdin bool) error {
 	if err != nil {
 		return err
 	}
+
+	// Remove Docker grading resources a crash or kill left behind. In the
+	// background: it does nothing without Docker, and a slow daemon mustn't
+	// delay startup.
+	go docker.ReapOrphans(ctx)
 
 	courses := course.NewStore(roots)
 	cfg := server.Config{Addr: addr, Token: token, Version: version, Courses: courses, Progress: store}
