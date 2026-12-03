@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { fileNameProblem } from "../../lib/files";
 import { languageForPath } from "../../lib/monaco";
 import { CodeEditor } from "../CodeEditor";
 import { FileTree, LockIcon } from "../FileTree";
@@ -18,20 +19,6 @@ interface Props {
   onChange: (next: { starterFiles: Record<string, string>; referenceFiles: Record<string, string>; readOnly: string[] }) => void;
   onSave: () => void;
   onSubmit: () => void;
-}
-
-// Mirrors the engine's rules (course.ValidFilePath / ReservedFor).
-const SEGMENT = /^[A-Za-z0-9_.][A-Za-z0-9._-]{0,63}$/;
-function fileNameProblem(path: string, existing: Record<string, string>, docker = false): string | undefined {
-  const parts = path.split("/");
-  if (!path) return "Enter a file name";
-  if (parts.length > 4 || path.length > 200 || parts.some((p) => p === "." || !SEGMENT.test(p) || p.includes(".."))) {
-    return "Use letters, digits, . _ - and / for folders (up to 4 deep)";
-  }
-  const base = parts[parts.length - 1];
-  if (docker ? base.startsWith(".fk-") : path === "go.mod" || path === "package.json" || base.startsWith("solution_test.") || base.startsWith("fk_"))
-    return "That name is reserved for the grader";
-  if (path in existing) return "That file already exists";
 }
 
 /** File tree plus editor for a multi-file lesson's starter or reference files. */

@@ -83,6 +83,62 @@ func ReapOrphans(ctx context.Context) {
 	if err := e.Reap(ctx, ""); err != nil {
 		slog.Warn("docker: removing leftover grading resources", "err", err)
 	}
+	if err := e.ReapStaleLabs(ctx, StaleLabAge); err != nil {
+		slog.Warn("docker: removing old labs", "err", err)
+	}
+}
+
+// StaleLabAge is how long a lab can sit untouched before the startup sweep
+// removes it. Labs aren't ephemeral (learners work on them between app
+// launches), but one abandoned for a day is just using memory.
+const StaleLabAge = 24 * time.Hour
+
+// ReapStaleLabs removes labs whose resources were all created more than
+// maxAge ago. Resetting a lab recreates them, which restarts the clock.
+func (e *Engine) ReapStaleLabs(ctx context.Context, maxAge time.Duration) error {
+	return e.reapStaleLabs(ctx, maxAge, LabelLab)
+}
+
+// reapStaleLabs looks only at resources with label (a key, or key=value).
+func (e *Engine) reapStaleLabs(ctx context.Context, maxAge time.Duration, label string) error {
+	f := client.Filters{}.Add("label", label)
+	newest := map[string]time.Time{}
+	seen := func(lab string, t time.Time) {
+		if cur, ok := newest[lab]; lab != "" && (!ok || t.After(cur)) {
+			newest[lab] = t
+		}
+	}
+	cs, err := e.Client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: f.Clone()})
+	if err != nil {
+		return err
+	}
+	for _, c := range cs.Items {
+		seen(c.Labels[LabelLab], time.Unix(c.Created, 0))
+	}
+	ns, err := e.Client.NetworkList(ctx, client.NetworkListOptions{Filters: f.Clone()})
+	if err != nil {
+		return err
+	}
+	for _, n := range ns.Items {
+		seen(n.Labels[LabelLab], n.Created)
+	}
+	vs, err := e.Client.VolumeList(ctx, client.VolumeListOptions{Filters: f.Clone()})
+	if err != nil {
+		return err
+	}
+	for _, v := range vs.Items {
+		t, _ := time.Parse(time.RFC3339, v.CreatedAt) // zero (stale) if unparseable
+		seen(v.Labels[LabelLab], t)
+	}
+	var errs []error
+	cutoff := time.Now().Add(-maxAge)
+	for _, lab := range sortedKeys(newest) {
+		if newest[lab].Before(cutoff) {
+			slog.Info("docker: removing an old lab", "lab", lab)
+			errs = append(errs, e.ReapLab(ctx, lab))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func short(id string) string {

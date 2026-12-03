@@ -303,3 +303,59 @@ func (e *Engine) RunSolution(ctx context.Context, d *DaemonVerify, onOutput runn
 	}
 	return nil
 }
+
+// LabStatus is what's on the learner's daemon for a lab right now.
+type LabStatus struct {
+	// Exists: Reset Lab Environment has been run and the lab wasn't removed.
+	Exists     bool                 `json:"exists"`
+	Containers []LabContainerStatus `json:"containers"`
+}
+
+// LabContainerStatus is one of the lab's containers, as docker ps would show it.
+type LabContainerStatus struct {
+	Name   string `json:"name"`
+	Image  string `json:"image"`
+	Exists bool   `json:"exists"`
+	// State: "running", "exited", "created", … ("" if it doesn't exist).
+	State string `json:"state,omitempty"`
+	// Health: "healthy", "unhealthy", "starting" ("" without a health check).
+	Health   string   `json:"health,omitempty"`
+	Networks []string `json:"networks,omitempty"`
+}
+
+// LabStatus reports whether a lab is set up, and the state of its containers
+// (including any the learner recreated by hand under the same name).
+func (e *Engine) LabStatus(ctx context.Context, lab string, d *DaemonVerify) (LabStatus, error) {
+	st := LabStatus{Containers: []LabContainerStatus{}}
+	f := client.Filters{}.Add("label", LabelLab+"="+lab)
+	cs, err := e.Client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: f.Clone()})
+	if err != nil {
+		return st, err
+	}
+	ns, err := e.Client.NetworkList(ctx, client.NetworkListOptions{Filters: f.Clone()})
+	if err != nil {
+		return st, err
+	}
+	st.Exists = len(cs.Items)+len(ns.Items) > 0
+	for _, c := range d.Setup.Containers {
+		cst := LabContainerStatus{Name: c.Name, Image: c.Image}
+		insp, err := e.Client.ContainerInspect(ctx, c.Name, client.ContainerInspectOptions{})
+		switch {
+		case isNotFound(err):
+		case err != nil:
+			return st, err
+		default:
+			ct := insp.Container
+			st.Exists = true
+			cst.Exists, cst.State = true, string(ct.State.Status)
+			if ct.State.Health != nil {
+				cst.Health = string(ct.State.Health.Status)
+			}
+			if ct.NetworkSettings != nil {
+				cst.Networks = sortedKeys(ct.NetworkSettings.Networks)
+			}
+		}
+		st.Containers = append(st.Containers, cst)
+	}
+	return st, nil
+}

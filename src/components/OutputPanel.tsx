@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { GradeResult, TestResult, Topology } from "../lib/engine";
+import { BuildCacheControl } from "./docker/BuildCacheControl";
 import { ComposeTopology } from "./docker/ComposeTopology";
 import { LayerBreakdownBar } from "./docker/LayerBreakdownBar";
 
@@ -73,6 +74,9 @@ export function OutputPanel({ tab, onTab, output, grade, running, error, onNext,
       {tab === "image" && image ? (
         <div className="min-h-0 flex-1 overflow-auto p-3">
           <LayerBreakdownBar image={image} />
+          <div className="mt-4">
+            <BuildCacheControl />
+          </div>
         </div>
       ) : tab === "topology" && topology ? (
         <div className="min-h-0 flex-1">

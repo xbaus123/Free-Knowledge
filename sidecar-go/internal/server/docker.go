@@ -18,6 +18,55 @@ import (
 func (s *Server) dockerRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /docker/status", s.requireToken(http.HandlerFunc(s.handleDockerStatus)))
 	mux.Handle("POST /docker/compose/topology", s.requireToken(http.HandlerFunc(s.handleTopology)))
+	mux.Handle("GET /docker/lab", s.requireToken(http.HandlerFunc(s.handleLabStatus)))
+	mux.Handle("GET /docker/build-cache", s.requireToken(http.HandlerFunc(s.handleBuildCache)))
+	mux.Handle("DELETE /docker/build-cache", s.requireToken(http.HandlerFunc(s.handleBuildCache)))
+}
+
+// handleBuildCache reports the build cache's size (GET) or clears the
+// unused part of it (DELETE, which answers {"freedBytes": n} plus the new size).
+func (s *Server) handleBuildCache(w http.ResponseWriter, r *http.Request) {
+	e, err := docker.Connect(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+		return
+	}
+	defer e.Close()
+	var freed uint64
+	if r.Method == http.MethodDelete {
+		if freed, err = e.PruneBuildCache(r.Context()); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	bc, err := e.BuildCacheUsage(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"totalBytes": bc.TotalBytes, "reclaimableBytes": bc.ReclaimableBytes, "freedBytes": freed})
+}
+
+// handleLabStatus reports whether a lab is set up and its containers' state:
+// ?course=…&lesson=…
+func (s *Server) handleLabStatus(w http.ResponseWriter, r *http.Request) {
+	l, err := s.labLesson(r.URL.Query().Get("course"), r.URL.Query().Get("lesson"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	e, err := docker.Connect(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
+		return
+	}
+	defer e.Close()
+	st, err := e.LabStatus(r.Context(), l.CourseID+"/"+l.ID, l.Docker.DaemonVerify)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
 }
 
 // handleDockerStatus reports whether Docker is running and, with ?course=,

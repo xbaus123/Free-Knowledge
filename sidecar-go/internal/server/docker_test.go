@@ -131,8 +131,21 @@ func TestWebSocketDockerLab(t *testing.T) {
 	if _, err := docker.Connect(t.Context()); err != nil {
 		t.Skipf("docker isn't available: %v", err)
 	}
-	_, addr, store := dockerTestServer(t)
+	ts, addr, store := dockerTestServer(t)
 	t.Cleanup(func() { wsJob(t, addr, map[string]string{"type": "lab_clean", "course": "dk", "lesson": "lab"}) })
+	labStatus := func() docker.LabStatus {
+		t.Helper()
+		res := do(t, ts, "GET", "/docker/lab?course=dk&lesson=lab", "", authHdr)
+		var st docker.LabStatus
+		if err := json.NewDecoder(res.Body).Decode(&st); err != nil || res.StatusCode != 200 {
+			t.Fatalf("lab status %d: %v", res.StatusCode, err)
+		}
+		return st
+	}
+	wsJob(t, addr, map[string]string{"type": "lab_clean", "course": "dk", "lesson": "lab"})
+	if st := labStatus(); st.Exists || len(st.Containers) != 1 || st.Containers[0].Exists {
+		t.Errorf("before reset: %+v", st)
+	}
 
 	// Pull: busybox is present (the lab image), so it's done at once.
 	msgs := wsJob(t, addr, map[string]string{"type": "docker_pull", "course": "dk"})
@@ -143,6 +156,9 @@ func TestWebSocketDockerLab(t *testing.T) {
 	msgs = wsJob(t, addr, map[string]string{"type": "lab_reset", "course": "dk", "lesson": "lab"})
 	if last(msgs)["type"] != "lab_ready" || msgs[0]["type"] != "output" || !strings.Contains(msgs[0]["data"].(string), "fk-stest-back") {
 		t.Fatalf("reset: %v", msgs)
+	}
+	if st := labStatus(); !st.Exists || st.Containers[0].State != "running" || len(st.Containers[0].Networks) == 0 {
+		t.Errorf("after reset: %+v", st)
 	}
 
 	submit := map[string]string{"type": "submit", "course": "dk", "lesson": "lab"}
@@ -166,6 +182,12 @@ func TestWebSocketDockerLab(t *testing.T) {
 	if m := last(wsJob(t, addr, map[string]string{"type": "lab_clean", "course": "dk", "lesson": "lab"})); m["type"] != "lab_cleaned" {
 		t.Errorf("clean: %v", m)
 	}
+	if st := labStatus(); st.Exists {
+		t.Errorf("after clean: %+v", st)
+	}
+	if res := do(t, ts, "GET", "/docker/lab?course=dk&lesson=nope", "", authHdr); res.StatusCode != http.StatusBadRequest {
+		t.Errorf("not a lab: %d", res.StatusCode)
+	}
 }
 
 func TestWebSocketLabJobsNeedALab(t *testing.T) {
@@ -176,5 +198,24 @@ func TestWebSocketLabJobsNeedALab(t *testing.T) {
 	m := last(wsJob(t, addr, map[string]string{"type": "lab_reset", "course": "dk", "lesson": "nope"}))
 	if m["type"] != "error" {
 		t.Errorf("unknown lesson: %v", m)
+	}
+}
+
+func TestBuildCacheEndpoint(t *testing.T) {
+	if _, err := docker.Connect(t.Context()); err != nil {
+		t.Skipf("docker isn't available: %v", err)
+	}
+	ts, _, _ := dockerTestServer(t)
+	res := do(t, ts, "GET", "/docker/build-cache", "", authHdr)
+	var bc struct{ TotalBytes, ReclaimableBytes, FreedBytes int64 }
+	if err := json.NewDecoder(res.Body).Decode(&bc); err != nil || res.StatusCode != 200 {
+		t.Fatalf("build cache %d: %v", res.StatusCode, err)
+	}
+	if bc.TotalBytes < 0 || bc.ReclaimableBytes > bc.TotalBytes || bc.FreedBytes != 0 {
+		t.Errorf("build cache: %+v", bc)
+	}
+	// Clearing it isn't tested here: it's shared with the machine's other builds.
+	if res := do(t, ts, "DELETE", "/docker/build-cache", "", nil); res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("clearing without a token: %d", res.StatusCode)
 	}
 }

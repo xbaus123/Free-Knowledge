@@ -487,9 +487,25 @@ func workspaceFiles(l *course.Lesson, lang runner.Language, submitted map[string
 		files[f.Path] = f.Content
 		readOnly[f.Path] = f.ReadOnly
 	}
-	for path, content := range submitted {
+	added := 0
+	for _, path := range slices.Sorted(maps.Keys(submitted)) {
+		content := submitted[path]
 		if _, ok := files[path]; !ok {
-			return nil, fmt.Errorf("%w %q", ErrUnknownFile, path)
+			// Docker lessons let learners add files (a .dockerignore, an
+			// entrypoint script, a compose override). Code lessons' graders
+			// expect the lesson's files, so they don't.
+			if l.Kind != course.KindDocker {
+				return nil, fmt.Errorf("%w %q", ErrUnknownFile, path)
+			}
+			if !course.ValidFilePath(path) || course.ReservedFor(l.Kind, path) {
+				return nil, fmt.Errorf("invalid file name %q", path)
+			}
+			if added++; added > MaxAddedFiles {
+				return nil, fmt.Errorf("you can add at most %d files to a lesson", MaxAddedFiles)
+			}
+			if len(content) > MaxAddedFileBytes {
+				return nil, fmt.Errorf("%s is larger than %d KB", path, MaxAddedFileBytes>>10)
+			}
 		}
 		if !readOnly[path] { // locked files always come from the lesson
 			files[path] = content
@@ -497,6 +513,12 @@ func workspaceFiles(l *course.Lesson, lang runner.Language, submitted map[string
 	}
 	return files, nil
 }
+
+// Limits on the files a learner adds to a Docker lesson.
+const (
+	MaxAddedFiles     = 20
+	MaxAddedFileBytes = 256 << 10
+)
 
 // setupWorkspace writes the learner's files, the tests, and the harness into
 // dir. It returns the source files (by extension), sorted.

@@ -138,12 +138,12 @@ func TestLintDockerfile(t *testing.T) {
 	})
 	wantFail := map[string]string{
 		"Base images are pinned (no :latest)": "Dockerfile:1: FROM node floats",
-		"Uses a multi-stage build":            "has one stage",
-		"Runs as a non-root user":             "no USER instruction",
-		"Defines a HEALTHCHECK":               "HEALTHCHECK",
+		"Uses a multi-stage build":            "Dockerfile:1: this is the only stage",
+		"Runs as a non-root user":             "Dockerfile:1: the final stage has no USER instruction",
+		"Defines a HEALTHCHECK":               "Dockerfile:1: the final stage has no HEALTHCHECK",
 		"Has a .dockerignore":                 ".dockerignore",
 		"Avoids ADD":                          "Dockerfile:3: ADD",
-		"Uses EXPOSE":                         "EXPOSE",
+		"Uses EXPOSE":                         "Dockerfile:1: the final stage is missing a EXPOSE instruction",
 	}
 	for name, msg := range wantFail {
 		c, ok := bad[name]
@@ -507,5 +507,68 @@ func mapKeys[V any](m map[string]V) func(func(string) bool) {
 				return
 			}
 		}
+	}
+}
+
+func TestComposeResourceCaps(t *testing.T) {
+	src := `services:
+  big: {image: x, mem_limit: 4g, pids_limit: 100000, memswap_limit: 8g, deploy: {resources: {limits: {memory: 2g, pids: 9000}}}}
+  small: {image: x, mem_limit: 128m, pids_limit: 50}
+  deploysmall: {image: x, deploy: {resources: {limits: {memory: 64M}}}}
+  none: {image: x}
+`
+	c, err := ParseCompose([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := c.Rewrite("s")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Services map[string]map[string]any `yaml:"services"`
+	}
+	if err := yaml.Unmarshal(out, &doc); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]int{
+		"big":         {containerMemory, containerPids},
+		"small":       {128 << 20, 50},
+		"deploysmall": {64 << 20, containerPids},
+		"none":        {containerMemory, containerPids},
+	}
+	for name, w := range want {
+		s := doc.Services[name]
+		if s["mem_limit"] != w[0] || s["pids_limit"] != w[1] {
+			t.Errorf("%s: mem_limit=%v pids_limit=%v, want %d and %d", name, s["mem_limit"], s["pids_limit"], w[0], w[1])
+		}
+		if s["memswap_limit"] != nil {
+			t.Errorf("%s: memswap_limit should be dropped", name)
+		}
+	}
+	if l := doc.Services["big"]["deploy"].(map[string]any)["resources"].(map[string]any)["limits"].(map[string]any); len(l) != 0 {
+		t.Errorf("deploy limits should be replaced by mem_limit/pids_limit: %v", l)
+	}
+
+	for name, src := range map[string]string{
+		"too many services": "services: {a: {image: x}, b: {image: x}, c: {image: x}, d: {image: x}, e: {image: x}, f: {image: x}, g: {image: x}, h: {image: x}, i: {image: x}}",
+		"scale":             "services: {a: {image: x, scale: 50}}",
+		"replicas":          "services: {a: {image: x, deploy: {replicas: 20}}}",
+	} {
+		c, _ := ParseCompose([]byte(src))
+		if err := c.CheckSafety("."); err == nil {
+			t.Errorf("%s: expected a safety error", name)
+		}
+	}
+}
+
+func TestParseBytes(t *testing.T) {
+	for in, want := range map[any]int64{"512m": 512 << 20, "1g": 1 << 30, "1.5G": 3 << 29, "100kb": 100 << 10, "2048": 2048, 4096: 4096, "64MB": 64 << 20} {
+		if got, ok := parseBytes(in); !ok || got != want {
+			t.Errorf("parseBytes(%v) = %d, %v; want %d", in, got, ok, want)
+		}
+	}
+	if _, ok := parseBytes("lots"); ok {
+		t.Error(`parseBytes("lots") should fail`)
 	}
 }

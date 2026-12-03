@@ -3,6 +3,7 @@ package grader
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"freeknowledge/engine/internal/course"
 	"freeknowledge/engine/internal/docker"
+	"freeknowledge/engine/internal/runner"
 )
 
 // dockerLesson writes a docker lesson (config.json's docker block plus
@@ -75,13 +77,46 @@ func TestDockerLintLessonGrades(t *testing.T) {
 	if !ref.Passed {
 		t.Errorf("reference should pass: %+v", ref.Tests)
 	}
-	// A learner's edit of the starter file is graded; unknown files aren't.
+	// A learner's edit of the starter file is graded.
 	res, err := GradeFiles(ctx, l, map[string]string{"Dockerfile": "FROM node:22\nUSER 1000\n"}, nil)
 	if err != nil || !res.Passed {
 		t.Errorf("fixed submission: %v %+v", err, res.Tests)
 	}
-	if _, err := GradeFiles(ctx, l, map[string]string{"secret.txt": "x"}, nil); !errors.Is(err, ErrUnknownFile) {
-		t.Errorf("unknown file: %v", err)
+}
+
+func TestDockerLearnersCanAddFiles(t *testing.T) {
+	// No .dockerignore in the starter: the learner has to create one.
+	l := dockerLesson(t, `{"mode": "dockerfile_lint", "lint_rules": {"require_dockerignore": true, "dockerignore_entries": [".git"]}}`, map[string]string{
+		"starter/Dockerfile":      "FROM node:22\n",
+		"reference/Dockerfile":    "FROM node:22\n",
+		"reference/.dockerignore": ".git\n",
+	})
+	ctx := context.Background()
+	res, err := GradeFiles(ctx, l, map[string]string{"Dockerfile": "FROM node:22\n", ".dockerignore": ".git\n", "scripts/entry.sh": "#!/bin/sh\n"}, nil)
+	if err != nil || !res.Passed {
+		t.Errorf("added .dockerignore: %v %+v", err, res.Tests)
+	}
+	for name, files := range map[string]map[string]string{
+		"dot segment":   {"../escape": "x"},
+		"grader's file": {".fk-compose-x.yml": "x"},
+		"too big":       {"big.txt": strings.Repeat("x", MaxAddedFileBytes+1)},
+	} {
+		if _, err := GradeFiles(ctx, l, files, nil); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+	many := map[string]string{}
+	for i := range MaxAddedFiles + 1 {
+		many[fmt.Sprintf("f%d.txt", i)] = "x"
+	}
+	if _, err := GradeFiles(ctx, l, many, nil); err == nil {
+		t.Error("too many added files: expected an error")
+	}
+
+	// Code lessons still only take their own files.
+	code := &course.Lesson{LessonSummary: course.LessonSummary{Kind: course.KindCode}, Capabilities: course.Capabilities{MultiFile: true}, Files: []course.LessonFile{{Path: "solution.py"}}}
+	if _, err := workspaceFiles(code, runner.Language{}, map[string]string{"secret.txt": "x"}); !errors.Is(err, ErrUnknownFile) {
+		t.Errorf("code lesson, unknown file: %v", err)
 	}
 }
 

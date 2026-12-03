@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import * as engine from "../lib/engine";
+import { fileNameProblem, MAX_ADDED_FILES } from "../lib/files";
 import { languageForPath } from "../lib/monaco";
 import { classifyGrade, LessonTelemetry, telemetryAllowed } from "../lib/telemetry";
 import { AskClaudeButton } from "./AskClaudeButton";
@@ -85,10 +86,54 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
   // Docker labs: learners fix real containers in their own terminal.
   const isLab = engine.isDockerLab(lesson);
   const [dockerStatus, setDockerStatus] = useState<engine.DockerStatus>();
+  // Lint-only lessons read files; everything else needs a running Docker and its CLI.
+  const needsDocker = isDocker && lesson?.docker?.mode !== "dockerfile_lint";
+  const dockerDown =
+    needsDocker && !!dockerStatus && (!dockerStatus.available || dockerStatus.os === "windows" || (!isLab && !dockerStatus.cli));
+  const dockerDownRef = useRef(dockerDown);
+  dockerDownRef.current = dockerDown;
   const [labState, setLabState] = useState<LabState>("idle");
   const [labError, setLabError] = useState<string>();
   // Docker lessons with a Compose file: its topology, parsed as it's edited.
   const [topology, setTopology] = useState<engine.Topology>();
+  // The lab's containers as they are now, polled while the lesson is open
+  // so the panel follows what the learner does in their terminal.
+  const [labLive, setLabLive] = useState<engine.LabStatus>();
+  const labBusy = labState === "resetting" || labState === "cleaning";
+  useEffect(() => {
+    setLabLive(undefined);
+    // `lesson` is still the previous one for a render after switching lessons.
+    if (!isLab || lesson?.id !== lessonId || dockerStatus?.available === false) return;
+    let stale = false;
+    const poll = () =>
+      engine.labStatus(courseId, lessonId).then(
+        (st) => {
+          if (stale) return;
+          setLabLive(st);
+          setLabState((s) => (s === "idle" && st.exists ? "ready" : s === "ready" && !st.exists ? "idle" : s));
+        },
+        () => {},
+      );
+    if (!labBusy) void poll();
+    const id = window.setInterval(() => !labBusy && !document.hidden && void poll(), 3000);
+    return () => {
+      stale = true;
+      window.clearInterval(id);
+    };
+  }, [isLab, lesson?.id, courseId, lessonId, dockerStatus?.available, labBusy]);
+
+  // A lab the learner has passed: removed when they leave the lesson.
+  const passedLab = useRef<{ courseId: string; lessonId: string }>(undefined);
+  useEffect(
+    () => () => {
+      const lab = passedLab.current;
+      if (lab?.courseId === courseId && lab.lessonId === lessonId) {
+        passedLab.current = undefined;
+        engine.cleanLab(lab.courseId, lab.lessonId).result.catch(() => {}); // the startup sweep catches it otherwise
+      }
+    },
+    [courseId, lessonId],
+  );
   // Files edited since the last grade, whose lint markers are out of date.
   const [editedSinceGrade, setEditedSinceGrade] = useState<Set<string>>(new Set());
   // Quizzes save the last answers as {"answers": [...]}; quizzes that save
@@ -238,6 +283,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
   const submit = useCallback(async () => {
     // Articles and quizzes have their own buttons.
     if (!lesson || cancelRef.current || engine.isArticleLesson(lesson) || engine.isQuizLesson(lesson)) return;
+    if (dockerDownRef.current) return; // the banner says why
     // Save now: a stopped run isn't recorded, so the code must not depend on it.
     void flushSave();
 
@@ -297,6 +343,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
       const g = await result;
       setGrade(g);
       setEditedSinceGrade(new Set());
+      if (engine.isDockerLab(lesson)) passedLab.current = g.passed ? { courseId, lessonId } : undefined;
       if (docker) setTab("tests");
       telemetry.current?.submission(classifyGrade(g));
       setSaveState("saved");
@@ -445,6 +492,41 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
       return rest.length ? rest : tabs; // keep at least one tab open
     });
   };
+  // Docker lessons: learners can add their own files (a .dockerignore, an
+  // entrypoint script), and delete the ones they added.
+  const canAddFiles = isDocker && !isLab;
+  const lessonPaths = new Set((lesson?.files ?? []).map((f) => f.path));
+  const addedPaths = canAddFiles ? Object.keys(files).filter((p) => !lessonPaths.has(p)).sort() : [];
+  const [newFileName, setNewFileName] = useState<string>(); // undefined: not adding
+  const newFileProblem =
+    newFileName === undefined
+      ? undefined
+      : addedPaths.length >= MAX_ADDED_FILES
+        ? `You can add up to ${MAX_ADDED_FILES} files`
+        : fileNameProblem(newFileName.trim(), files, true);
+  const addFile = () => {
+    const path = newFileName?.trim() ?? "";
+    if (!lesson || newFileProblem || !path) return;
+    filesRef.current = { ...filesRef.current, [path]: "" };
+    setFiles(filesRef.current);
+    onCodeChange(editableFilesJSON(lesson, filesRef.current));
+    setNewFileName(undefined);
+    openFile(path);
+  };
+  const deleteFile = (path: string) => {
+    if (!lesson || lessonPaths.has(path)) return;
+    const { [path]: _gone, ...rest } = filesRef.current;
+    filesRef.current = rest;
+    setFiles(rest);
+    onCodeChange(editableFilesJSON(lesson, rest));
+    setOpenTabs((tabs) => {
+      const left = tabs.filter((t) => t !== path);
+      const fallback = left[0] ?? lesson.files?.find((f) => !f.readOnly)?.path ?? lesson.files?.[0]?.path ?? "";
+      if (path === activeFile) setActiveFile(fallback);
+      return left.length ? left : [fallback];
+    });
+  };
+
   const onFileChange = (path: string, value: string) => {
     if (!lesson || readOnlyFiles.has(path)) return;
     if (isDocker) setEditedSinceGrade((s) => (s.has(path) ? s : new Set(s).add(path)));
@@ -497,6 +579,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
     try {
       await result;
       setLabState(kind === "reset" ? "ready" : "cleaned");
+      if (kind === "clean") passedLab.current = undefined;
       if (kind === "reset") setOutput((o) => [...o, { stream: "info", text: "Lab ready. Fix it from your terminal, then click Verify My Fix." }]);
     } catch (e) {
       setLabState("idle");
@@ -516,6 +599,12 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
       filesRef.current = Object.fromEntries(lesson.files.map((f) => [f.path, f.content]));
       setFiles(filesRef.current);
       codeRef.current = editableFilesJSON(lesson, filesRef.current);
+      // Close tabs for learner-added files that the reset removed.
+      const kept = new Set(lesson.files.map((f) => f.path));
+      const keptTabs = openTabs.filter((t) => kept.has(t));
+      const tabs = keptTabs.length ? keptTabs : [lesson.files[0].path];
+      setOpenTabs(tabs);
+      setActiveFile((a) => (tabs.includes(a) ? a : tabs[tabs.length - 1]));
     }
     setCode(codeRef.current);
     setCanvasKey((k) => k + 1);
@@ -749,7 +838,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                 <div className="flex h-full flex-col">
                   <div className="flex h-10 shrink-0 items-center gap-2 border-b border-zinc-800 bg-zinc-950 px-3 text-sm">
                     <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-xs text-zinc-300">
-                      {isDesign ? "architecture" : isLab ? "docker lab" : multiFile ? `${lesson?.files?.length ?? 0} files` : `solution.${extension(lesson?.language)}`}
+                      {isDesign ? "architecture" : isLab ? "docker lab" : multiFile ? `${Object.keys(files).length || (lesson?.files?.length ?? 0)} files` : `solution.${extension(lesson?.language)}`}
                     </span>
                     <SaveIndicator state={saveState} />
                     <div className="ml-auto flex items-center gap-2">
@@ -808,9 +897,10 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                           running ||
                           !lesson ||
                           !!lesson.problems?.length ||
-                          (isLab && (labState === "resetting" || labState === "cleaning" || dockerStatus?.available === false))
+                          dockerDown ||
+                          (isLab && (labState === "resetting" || labState === "cleaning"))
                         }
-                        title="⌘ Enter"
+                        title={dockerDown ? "Start Docker to build and check this lesson" : "⌘ Enter"}
                         className="rounded bg-indigo-600 px-3 py-1 font-medium hover:bg-indigo-500 disabled:opacity-40"
                       >
                         {isDesign
@@ -878,6 +968,8 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                         spec={lesson.docker}
                         available={dockerStatus?.available}
                         state={labState}
+                        passed={!!grade?.passed}
+                        live={labLive}
                         error={labError}
                         onReset={() => void labJob("reset")}
                         onClean={() => void labJob("clean")}
@@ -887,7 +979,55 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                       <div className="flex h-full">
                         <nav className="w-48 shrink-0 overflow-auto border-r border-zinc-800 bg-zinc-950" aria-label="Files">
                           <div className="px-3 pt-2 pb-1 text-[10px] font-medium tracking-wide text-zinc-500 uppercase">Files</div>
-                          <FileTree files={lesson.files ?? []} active={activeFile} onOpen={openFile} />
+                          <FileTree
+                            files={[...(lesson.files ?? []), ...addedPaths.map((path) => ({ path }))]}
+                            active={activeFile}
+                            onOpen={openFile}
+                            renderActions={
+                              canAddFiles
+                                ? (f) =>
+                                    lessonPaths.has(f.path) ? null : (
+                                      <button
+                                        onClick={() => deleteFile(f.path)}
+                                        title="Delete this file (you added it)"
+                                        aria-label={`Delete ${f.path}`}
+                                        className="rounded px-1 text-xs text-zinc-600 opacity-0 group-hover:opacity-100 hover:bg-zinc-800 hover:text-red-400 focus:opacity-100"
+                                      >
+                                        ✕
+                                      </button>
+                                    )
+                                : undefined
+                            }
+                          />
+                          {canAddFiles &&
+                            (newFileName === undefined ? (
+                              <button
+                                onClick={() => setNewFileName("")}
+                                className="mx-1 mt-1 rounded px-2 py-1 text-left text-xs text-indigo-300 hover:bg-zinc-900"
+                              >
+                                + New file
+                              </button>
+                            ) : (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  addFile();
+                                }}
+                                className="space-y-1 px-2 pt-1 text-xs"
+                              >
+                                <input
+                                  autoFocus
+                                  value={newFileName}
+                                  onChange={(e) => setNewFileName(e.target.value)}
+                                  onKeyDown={(e) => e.key === "Escape" && setNewFileName(undefined)}
+                                  onBlur={() => !newFileName.trim() && setNewFileName(undefined)}
+                                  placeholder=".dockerignore, entrypoint.sh…"
+                                  aria-label="New file name"
+                                  className="w-full rounded border border-zinc-700 bg-zinc-900 px-2 py-1 font-mono text-zinc-100 outline-none focus:border-indigo-500"
+                                />
+                                {newFileName.trim() && newFileProblem && <p className="text-[11px] text-amber-400">{newFileProblem}</p>}
+                              </form>
+                            ))}
                         </nav>
                         <div className="flex min-w-0 flex-1 flex-col">
                           <div className="flex h-8 shrink-0 items-end overflow-x-auto border-b border-zinc-800 bg-zinc-950 text-xs" role="tablist">
@@ -1017,12 +1157,22 @@ function restoreFiles(l: engine.Lesson, saved: string | null): Record<string, st
   for (const f of l.files ?? []) {
     if (!f.readOnly && edits && typeof edits[f.path] === "string") files[f.path] = edits[f.path];
   }
+  // Files a learner added to a Docker lesson.
+  if (engine.isDockerLesson(l) && edits) {
+    for (const [path, content] of Object.entries(edits).slice(0, MAX_ADDED_FILES + (l.files?.length ?? 0))) {
+      if (!(path in files) && typeof content === "string" && !fileNameProblem(path, files, true)) files[path] = content;
+    }
+  }
   return files;
 }
 
 /** What's saved and submitted for a multi-file lesson: the editable files. */
 function editableFilesJSON(l: engine.Lesson, files: Record<string, string>): string {
   const editable = (l.files ?? []).filter((f) => !f.readOnly).map((f) => [f.path, files[f.path] ?? f.content]);
+  if (engine.isDockerLesson(l)) {
+    const own = new Set((l.files ?? []).map((f) => f.path));
+    for (const [path, content] of Object.entries(files)) if (!own.has(path)) editable.push([path, content]); // added by the learner
+  }
   return JSON.stringify({ files: Object.fromEntries(editable) });
 }
 

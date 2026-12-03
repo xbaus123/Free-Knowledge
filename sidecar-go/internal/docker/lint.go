@@ -221,7 +221,7 @@ func Lint(spec Spec, files map[string]string) []Check {
 		})
 		switch {
 		case len(df.Stages) < 2:
-			checks = append(checks, fail(g, name, "%s has one stage; build in one FROM … AS build stage and COPY --from=build into a small final image", dfPath))
+			checks = append(checks, fail(g, name, "%s:%d: this is the only stage; build in one FROM … AS build stage and COPY --from=build into a small final image", dfPath, df.Final().Line))
 		case !copiesFrom:
 			checks = append(checks, fail(g, name, "%s:%d: the final stage doesn't COPY --from an earlier stage, so the build stage is wasted", dfPath, df.Final().Line))
 		default:
@@ -239,7 +239,7 @@ func Lint(spec Spec, files map[string]string) []Check {
 		}
 		switch {
 		case user == nil:
-			checks = append(checks, fail(g, name, "%s: the final stage (line %d) has no USER instruction, so the container runs as root", dfPath, final.Line))
+			checks = append(checks, fail(g, name, "%s:%d: the final stage has no USER instruction, so the container runs as root", dfPath, final.Line))
 		case isRootUser(strings.Join(nodeArgs(user), " ")):
 			checks = append(checks, fail(g, name, "%s:%d: USER %s is root", dfPath, user.StartLine, strings.Join(nodeArgs(user), " ")))
 		default:
@@ -262,10 +262,19 @@ func Lint(spec Spec, files map[string]string) []Check {
 				ok = s.Healthcheck
 			}
 		}
-		if ok {
+		switch {
+		case ok:
 			checks = append(checks, pass(g, name))
-		} else {
-			checks = append(checks, fail(g, name, "%s: add HEALTHCHECK CMD … to the final stage so Docker knows when the app is ready", dfPath))
+		case df != nil:
+			checks = append(checks, fail(g, name, "%s:%d: the final stage has no HEALTHCHECK; add HEALTHCHECK CMD … so Docker knows when the app is ready", dfPath, df.Final().Line))
+		default:
+			msg := fmt.Sprintf("%s: add a HEALTHCHECK so Docker knows when the app is ready", dfPath)
+			if compose != nil {
+				if s, found := compose.Service(spec.Service); found {
+					msg = fmt.Sprintf("%s:%d: service %s has no healthcheck", spec.ComposeFile, s.Line, s.Name)
+				}
+			}
+			checks = append(checks, fail(g, name, "%s", msg))
 		}
 	}
 	if r.RequireDockerignore || len(r.DockerignoreEntries) > 0 {
@@ -291,7 +300,7 @@ func Lint(spec Spec, files map[string]string) []Check {
 				}
 			}
 			if len(missing) > 0 {
-				checks = append(checks, fail(g, name, "%s should ignore: %s", ignorePath, strings.Join(missing, ", ")))
+				checks = append(checks, fail(g, name, "%s:1: also ignore %s", ignorePath, strings.Join(missing, ", ")))
 			} else {
 				checks = append(checks, pass(g, name))
 			}
@@ -316,7 +325,7 @@ func Lint(spec Spec, files map[string]string) []Check {
 		if slices.ContainsFunc(df.Final().Nodes, func(n *parser.Node) bool { return strings.EqualFold(n.Value, req) }) {
 			checks = append(checks, pass(g, name))
 		} else {
-			checks = append(checks, fail(g, name, "%s: the final stage needs a %s instruction", dfPath, strings.ToUpper(req)))
+			checks = append(checks, fail(g, name, "%s:%d: the final stage is missing a %s instruction", dfPath, df.Final().Line, strings.ToUpper(req)))
 		}
 	}
 	if compose != nil {

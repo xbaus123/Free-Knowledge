@@ -595,6 +595,8 @@ export interface DockerStatus {
   version?: string;
   apiVersion?: string;
   os?: string;
+  /** The `docker` command is installed (builds and Compose use it). */
+  cli: boolean;
   /** `docker compose` (v2) is installed. */
   compose: boolean;
   composeVersion?: string;
@@ -629,6 +631,38 @@ export const pullCourseImages = (courseId: string, onProgress: (p: PullProgress)
 /** Recreates a lab's containers in their broken starting state, streaming Docker's output. */
 export const resetLab = (courseId: string, lessonId: string, handlers: StreamHandlers) =>
   stream<object>({ type: "lab_reset", course: courseId, lesson: lessonId }, "lab_ready", handlers);
+
+export interface LabStatus {
+  /** The lab is set up (Reset Lab Environment ran and it wasn't removed). */
+  exists: boolean;
+  containers: {
+    name: string;
+    image: string;
+    exists: boolean;
+    /** "running", "exited", "created", … */
+    state?: string;
+    /** "healthy", "unhealthy", "starting" (none without a health check). */
+    health?: string;
+    networks?: string[];
+  }[];
+}
+
+/** What's on the learner's Docker for a lab right now. */
+export const labStatus = (courseId: string, lessonId: string) =>
+  request<LabStatus>(`/docker/lab?course=${encodeURIComponent(courseId)}&lesson=${encodeURIComponent(lessonId)}`);
+
+export interface BuildCache {
+  totalBytes: number;
+  /** Not in use by a running build: what clearing frees. */
+  reclaimableBytes: number;
+  /** After clearing: how much was freed. */
+  freedBytes: number;
+}
+
+/** Docker's build cache (shared by everything built on this machine). */
+export const buildCache = () => request<BuildCache>("/docker/build-cache");
+/** Clears the unused build cache (docker builder prune --all). */
+export const clearBuildCache = () => request<BuildCache>("/docker/build-cache", { method: "DELETE" });
 
 /** Removes a lab's containers, networks, and volumes. */
 export const cleanLab = (courseId: string, lessonId: string) =>

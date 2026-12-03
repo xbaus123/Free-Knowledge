@@ -264,21 +264,33 @@ func run(ctx context.Context, e *Engine, spec Spec, compose *Compose, image, wor
 
 // writeFiles writes the lesson files under dir. Paths were validated by the
 // course loader and grader; this refuses anything that escapes dir anyway.
+//
+// The files end up in Linux containers, so Windows line endings (from a
+// Windows checkout of a course, or a .dojo made there) become \n, which
+// shell scripts and many config parsers need. Scripts (#!) are executable,
+// as COPY keeps the mode they have here.
 func writeFiles(dir string, files map[string]string) error {
 	for name, content := range files {
 		if !relPath(name) || path.Clean(name) == "." {
 			return fmt.Errorf("invalid file name %q", name)
 		}
-		if err := writeFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(content)); err != nil {
+		content = strings.ReplaceAll(content, "\r\n", "\n")
+		mode := os.FileMode(0o644)
+		if strings.HasPrefix(content, "#!") {
+			mode = 0o755
+		}
+		if err := writeFileMode(filepath.Join(dir, filepath.FromSlash(name)), []byte(content), mode); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func writeFile(p string, data []byte) error {
+func writeFile(p string, data []byte) error { return writeFileMode(p, data, 0o644) }
+
+func writeFileMode(p string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(p, data, 0o644)
+	return os.WriteFile(p, data, mode)
 }

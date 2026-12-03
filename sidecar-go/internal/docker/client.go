@@ -30,47 +30,61 @@ type Engine struct {
 }
 
 var (
-	hostOnce   sync.Once
+	hostMu     sync.Mutex
 	cachedHost string
 )
 
-// socketCandidates are where Docker Desktop, Colima, OrbStack, and Rancher
-// Desktop put their sockets on macOS and Linux.
+// socketCandidates are where Docker Desktop, Colima, OrbStack, Rancher
+// Desktop, rootless Docker, and Podman (its Docker-compatible API) put their
+// sockets on macOS and Linux. Windows uses a named pipe, which the SDK
+// finds by default.
 func socketCandidates() []string {
 	home, _ := os.UserHomeDir()
-	return []string{
+	c := []string{
 		"/var/run/docker.sock",
 		filepath.Join(home, ".docker", "run", "docker.sock"),
 		filepath.Join(home, ".colima", "default", "docker.sock"),
 		filepath.Join(home, ".orbstack", "run", "docker.sock"),
 		filepath.Join(home, ".rd", "docker.sock"),
 	}
+	if xdg := os.Getenv("XDG_RUNTIME_DIR"); xdg != "" {
+		c = append(c, filepath.Join(xdg, "docker.sock"), filepath.Join(xdg, "podman", "podman.sock"))
+	}
+	return append(c,
+		"/run/podman/podman.sock",
+		filepath.Join(home, ".local", "share", "containers", "podman", "machine", "podman.sock"),
+	)
 }
 
 // resolveHost finds the daemon: DOCKER_HOST, then the CLI's current
-// context, then well-known socket paths.
+// context, then well-known socket paths. Only a found address is cached:
+// Docker Desktop creates its socket when it starts, which may be after us.
 func resolveHost() string {
-	hostOnce.Do(func() {
-		if h := os.Getenv("DOCKER_HOST"); h != "" {
-			cachedHost = h
-			return
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		if out, err := exec.CommandContext(ctx, "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}").Output(); err == nil {
-			if h := strings.TrimSpace(string(out)); h != "" {
-				cachedHost = h
-				return
-			}
-		}
-		for _, p := range socketCandidates() {
-			if fi, err := os.Stat(p); err == nil && fi.Mode()&os.ModeSocket != 0 {
-				cachedHost = "unix://" + p
-				return
-			}
-		}
-	})
+	hostMu.Lock()
+	defer hostMu.Unlock()
+	if cachedHost == "" {
+		cachedHost = findHost()
+	}
 	return cachedHost
+}
+
+func findHost() string {
+	if h := os.Getenv("DOCKER_HOST"); h != "" {
+		return h
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}").Output(); err == nil {
+		if h := strings.TrimSpace(string(out)); h != "" {
+			return h
+		}
+	}
+	for _, p := range socketCandidates() {
+		if fi, err := os.Stat(p); err == nil && fi.Mode()&os.ModeSocket != 0 {
+			return "unix://" + p
+		}
+	}
+	return ""
 }
 
 // Connect returns an Engine for the local daemon, after checking it answers.
@@ -106,10 +120,12 @@ func (e *Engine) cliEnv() []string {
 
 // Status is what the UI shows about the local Docker setup.
 type Status struct {
-	Available     bool     `json:"available"`
-	Version       string   `json:"version,omitempty"`
-	APIVersion    string   `json:"apiVersion,omitempty"`
-	OS            string   `json:"os,omitempty"`
+	Available  bool   `json:"available"`
+	Version    string `json:"version,omitempty"`
+	APIVersion string `json:"apiVersion,omitempty"`
+	OS         string `json:"os,omitempty"`
+	// CLI: the docker command is installed. Builds and Compose use it.
+	CLI           bool     `json:"cli"`
 	Compose       bool     `json:"compose"` // docker compose v2 is installed
 	ComposeVer    string   `json:"composeVersion,omitempty"`
 	Error         string   `json:"error,omitempty"`
@@ -127,6 +143,8 @@ func GetStatus(ctx context.Context, images []string) Status {
 	}
 	defer e.Close()
 	st.Available = true
+	_, err = exec.LookPath("docker")
+	st.CLI = err == nil
 	if v, err := e.Client.ServerVersion(ctx, client.ServerVersionOptions{}); err == nil {
 		st.Version, st.APIVersion, st.OS = v.Version, v.APIVersion, v.Os
 	}

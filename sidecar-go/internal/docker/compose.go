@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -169,6 +170,13 @@ func parseMount(v any) VolumeMount {
 	}
 }
 
+// Limits on how many containers one Compose lesson starts. Each is also
+// capped at 512 MB and 512 processes (see capResources).
+const (
+	MaxServices = 8
+	MaxReplicas = 3
+)
+
 // CheckSafety rejects Compose settings that would give a lesson's
 // containers access to the host. Files are referred to relative to the
 // Compose file's folder, and must stay inside the lesson's files.
@@ -199,9 +207,21 @@ func (c *Compose) CheckSafety(composeDir string) error {
 		}
 	}
 	services, _ := c.raw["services"].(map[string]any)
+	if len(services) > MaxServices {
+		bad("lessons can have at most %d services (this file has %d)", MaxServices, len(services))
+	}
 	for _, name := range sortedKeys(services) {
 		m, _ := services[name].(map[string]any)
 		svc := fmt.Sprintf("service %q", name)
+		replicas, _ := toInt(m["scale"])
+		if d, _ := m["deploy"].(map[string]any); d != nil {
+			if r, ok := toInt(d["replicas"]); ok && r > replicas {
+				replicas = r
+			}
+		}
+		if replicas > MaxReplicas {
+			bad("%s: at most %d replicas per service", svc, MaxReplicas)
+		}
 		if m["privileged"] == true {
 			bad("%s: privileged isn't allowed", svc)
 		}
@@ -257,6 +277,7 @@ func (c *Compose) Rewrite(session string) ([]byte, error) {
 		}
 		m["labels"] = mergeLabels(m["labels"], labels)
 		delete(m, "container_name") // fixed names would collide between runs
+		capResources(m)
 		switch b := m["build"].(type) {
 		case string:
 			m["build"] = map[string]any{"context": b, "labels": labels}
@@ -292,6 +313,99 @@ func (c *Compose) Rewrite(session string) ([]byte, error) {
 		doc[key] = top
 	}
 	return yaml.Marshal(doc)
+}
+
+// capResources gives a service the same memory and process limits as a
+// single-container run, keeping the lesson's own limits when they're lower,
+// so a stack (or a downloaded course) can't take the machine down.
+func capResources(m map[string]any) {
+	mem := int64(containerMemory)
+	pids := int64(containerPids)
+	lower := func(cap *int64, v int64, ok bool) {
+		if ok && v > 0 && v < *cap {
+			*cap = v
+		}
+	}
+	b, ok := parseBytes(m["mem_limit"])
+	lower(&mem, b, ok)
+	n, ok := toInt(m["pids_limit"])
+	lower(&pids, n, ok)
+	if d, _ := m["deploy"].(map[string]any); d != nil {
+		if r, _ := d["resources"].(map[string]any); r != nil {
+			if l, _ := r["limits"].(map[string]any); l != nil {
+				b, ok := parseBytes(l["memory"])
+				lower(&mem, b, ok)
+				n, ok := toInt(l["pids"])
+				lower(&pids, n, ok)
+				// Compose rejects limits that disagree with mem_limit and
+				// pids_limit; ours replace them.
+				delete(l, "memory")
+				delete(l, "pids")
+			}
+			if res, _ := r["reservations"].(map[string]any); res != nil {
+				delete(res, "memory")
+			}
+		}
+	}
+	m["mem_limit"] = mem
+	m["pids_limit"] = pids
+	// A reservation or swap limit must agree with mem_limit; Docker's
+	// defaults (no reservation, swap of twice the memory) always do.
+	delete(m, "mem_reservation")
+	delete(m, "memswap_limit")
+}
+
+// parseBytes reads a Compose byte size: a number, or "512m", "1g", "100kb".
+// Docker's units are binary (1k = 1024).
+func parseBytes(v any) (int64, bool) {
+	switch x := v.(type) {
+	case int:
+		return int64(x), true
+	case int64:
+		return x, true
+	case float64:
+		return int64(x), true
+	case string:
+		s := strings.ToLower(strings.TrimSpace(x))
+		s = strings.TrimSuffix(s, "b")
+		mult := int64(1)
+		if n := len(s); n > 0 {
+			switch s[n-1] {
+			case 'k':
+				mult = 1 << 10
+			case 'm':
+				mult = 1 << 20
+			case 'g':
+				mult = 1 << 30
+			case 't':
+				mult = 1 << 40
+			}
+			if mult > 1 {
+				s = s[:n-1]
+			}
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil || f < 0 {
+			return 0, false
+		}
+		return int64(f * float64(mult)), true
+	}
+	return 0, false
+}
+
+func toInt(v any) (int64, bool) {
+	switch x := v.(type) {
+	case int:
+		return int64(x), true
+	case int64:
+		return x, true
+	case float64:
+		return int64(x), true
+	case string:
+		n, err := strconv.ParseInt(strings.TrimSpace(x), 10, 64)
+		return n, err == nil
+	}
+	return 0, false
 }
 
 // randomizePort turns "8080:80" (or the long form) into "127.0.0.1::80".

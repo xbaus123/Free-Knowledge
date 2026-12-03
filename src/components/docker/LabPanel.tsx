@@ -1,10 +1,14 @@
-import type { DockerSpec } from "../../lib/engine";
+import type { DockerSpec, LabStatus } from "../../lib/engine";
 
 interface Props {
   spec?: DockerSpec;
   /** Docker is running (undefined while checking). */
   available?: boolean;
   state: LabState;
+  /** The last Verify My Fix passed. */
+  passed?: boolean;
+  /** The lab's containers as they are now. */
+  live?: LabStatus;
   error?: string;
   onReset: () => void;
   onClean: () => void;
@@ -22,7 +26,7 @@ interface LabSetup {
  * Takes the editor's place in a daemon_verify lab: learners work in their own
  * terminal, so this sets the lab up, lists what it creates, and tears it down.
  */
-export function LabPanel({ spec, available, state, error, onReset, onClean }: Props) {
+export function LabPanel({ spec, available, state, passed, live, error, onReset, onClean }: Props) {
   const setup = ((spec?.daemon_verify as { setup?: LabSetup } | undefined)?.setup ?? {}) as LabSetup;
   const busy = state === "resetting" || state === "cleaning";
   const resources = [
@@ -61,11 +65,13 @@ export function LabPanel({ spec, available, state, error, onReset, onClean }: Pr
           <span className="text-xs text-zinc-500">
             {available === false
               ? "Start Docker to use this lab."
-              : state === "ready"
-                ? "The lab is ready. Over to your terminal."
-                : state === "cleaned"
-                  ? "Lab removed."
-                  : "Resetting recreates everything in its broken starting state."}
+              : passed && state !== "cleaned"
+                ? "Fixed! The lab is removed when you leave this lesson."
+                : state === "ready"
+                  ? "The lab is ready. Over to your terminal."
+                  : state === "cleaned"
+                    ? "Lab removed."
+                    : "Resetting recreates everything in its broken starting state."}
           </span>
         </div>
         {error && <p className="rounded border border-red-900 bg-red-950/40 p-2 text-xs text-red-300">{error}</p>}
@@ -79,6 +85,7 @@ export function LabPanel({ spec, available, state, error, onReset, onClean }: Pr
                   <span className="w-16 shrink-0 text-xs text-zinc-500">{r.kind}</span>
                   <span className="font-mono text-zinc-200">{r.name}</span>
                   {r.detail && <span className="truncate font-mono text-xs text-zinc-500">{r.detail}</span>}
+                  {r.kind === "container" && live && <ContainerState status={live.containers.find((c) => c.name === r.name)} />}
                 </li>
               ))}
             </ul>
@@ -86,6 +93,10 @@ export function LabPanel({ spec, available, state, error, onReset, onClean }: Pr
               Only these names are touched when the lab is reset or removed, so your other containers are safe.
             </p>
           </div>
+        )}
+
+        {live && (
+          <p className="-mt-2 text-[11px] text-zinc-500">Container states update every few seconds as you work in your terminal.</p>
         )}
 
         <div className="rounded border border-zinc-800 bg-zinc-950 p-3 font-mono text-xs text-zinc-400">
@@ -96,5 +107,20 @@ export function LabPanel({ spec, available, state, error, onReset, onClean }: Pr
         </div>
       </div>
     </div>
+  );
+}
+
+/** A lab container's state, like the STATUS column of docker ps. */
+function ContainerState({ status }: { status?: LabStatus["containers"][number] }) {
+  if (!status?.exists) return <span className="ml-auto shrink-0 text-xs text-zinc-600">not created</span>;
+  const running = status.state === "running";
+  const tone =
+    status.health === "unhealthy" || !running ? "text-amber-400" : status.health === "starting" ? "text-sky-400" : "text-emerald-400";
+  return (
+    <span className={`ml-auto flex shrink-0 items-center gap-1.5 text-xs ${tone}`} title={status.networks?.length ? `networks: ${status.networks.join(", ")}` : undefined}>
+      <span className={`h-1.5 w-1.5 rounded-full ${running ? "bg-current" : "border border-current"}`} />
+      {status.state}
+      {status.health ? ` (${status.health})` : ""}
+    </span>
   );
 }

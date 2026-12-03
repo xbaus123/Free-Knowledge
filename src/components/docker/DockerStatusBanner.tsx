@@ -30,7 +30,7 @@ export function DockerStatusBanner({ courseId, needsCompose, onStatus }: Props) 
       setStatus(s);
       onStatusRef.current?.(s);
     } catch (e) {
-      const s: engine.DockerStatus = { available: false, compose: false, missingImages: [], error: e instanceof Error ? e.message : String(e) };
+      const s: engine.DockerStatus = { available: false, cli: false, compose: false, missingImages: [], error: e instanceof Error ? e.message : String(e) };
       setStatus(s);
       onStatusRef.current?.(s);
     } finally {
@@ -42,6 +42,20 @@ export function DockerStatusBanner({ courseId, needsCompose, onStatus }: Props) 
     void check();
     return () => cancelPull.current?.();
   }, [check]);
+
+  // While Docker is down, notice when it comes up: every 10 s, and when the
+  // learner comes back to the window (e.g. after starting Docker Desktop).
+  const down = status ? !status.available || !status.cli || status.os === "windows" : false;
+  useEffect(() => {
+    if (!down) return;
+    const recheck = () => !document.hidden && void check();
+    const id = window.setInterval(recheck, 10_000);
+    window.addEventListener("focus", recheck);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", recheck);
+    };
+  }, [down, check]);
 
   const pull = async () => {
     setPulling(true);
@@ -70,7 +84,7 @@ export function DockerStatusBanner({ courseId, needsCompose, onStatus }: Props) 
         <div className="min-w-0 flex-1">
           <p className="font-medium">Docker isn't running.</p>
           <p className="text-xs text-amber-200/70">
-            Start Docker Desktop (or the Docker daemon), then check again. Without it, only the Dockerfile lint checks run.
+            Start Docker Desktop (or the Docker daemon); this notices when it's up. Until then, only Dockerfile lint lessons can be checked.
             {status.error && <span className="block truncate font-mono" title={status.error}>{status.error}</span>}
           </p>
         </div>
@@ -84,7 +98,29 @@ export function DockerStatusBanner({ courseId, needsCompose, onStatus }: Props) 
   const images = Object.values(progress);
   return (
     <>
-      {needsCompose && !status.compose && (
+      {status.os === "windows" && (
+        <Banner tone="warn">
+          <p className="flex-1">
+            Docker is set to run Windows containers, but lessons use Linux images. Right-click Docker Desktop in the system tray and choose{" "}
+            <span className="font-medium">Switch to Linux containers</span>.
+          </p>
+          <BannerButton onClick={check} disabled={checking}>
+            Check again
+          </BannerButton>
+        </Banner>
+      )}
+      {!status.cli && (
+        <Banner tone="warn">
+          <p className="flex-1">
+            Docker is running, but the <code className="font-mono">docker</code> command isn't installed where the app can find it, so images can't be
+            built. Install the Docker CLI (Docker Desktop includes it), then restart the app.
+          </p>
+          <BannerButton onClick={check} disabled={checking}>
+            Check again
+          </BannerButton>
+        </Banner>
+      )}
+      {status.cli && needsCompose && !status.compose && (
         <Banner tone="warn">
           <p className="flex-1">
             This lesson uses <code className="font-mono">docker compose</code>, which isn't installed. Docker Desktop includes it; on Linux, install the{" "}

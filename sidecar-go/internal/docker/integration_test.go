@@ -6,6 +6,7 @@ package docker
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -266,6 +267,11 @@ func TestIntegrationCompose(t *testing.T) {
 					{From: "outsider", To: "db", Expect: ExpectNoResolve},
 				},
 				VolumeChecks: []VolumeCheck{{Service: "db", Write: []string{"sh", "-c", "echo rows > /data/table"}, Read: []string{"cat", "/data/table"}, ExpectStdout: "rows"}},
+				// Every service gets the single-container limits (cgroup v2).
+				ExecChecks: []ExecCheck{
+					{Name: "memory capped", Service: "db", Command: []string{"cat", "/sys/fs/cgroup/memory.max"}, StdoutContains: "536870912"},
+					{Name: "processes capped", Service: "outsider", Command: []string{"cat", "/sys/fs/cgroup/pids.max"}, StdoutContains: "512"},
+				},
 			},
 		},
 		Files:    map[string]string{"Dockerfile": webDockerfile, "docker-compose.yml": composeStack3},
@@ -376,4 +382,110 @@ func TestIntegrationReapOrphans(t *testing.T) {
 	}
 	ReapOrphans(ctx)
 	assertNoLeftovers(t, e, session)
+}
+
+func TestIntegrationReapStaleLabs(t *testing.T) {
+	e := dockerEngine(t)
+	ctx := t.Context()
+	lab := "itest/stale-" + NewSessionID()
+	d := &DaemonVerify{Setup: LabSetup{
+		Networks:   []LabNetwork{{Name: "fk-itest-stale-net"}},
+		Containers: []LabContainer{{Name: "fk-itest-stale", Image: "busybox:1.36", Command: []string{"sleep", "600"}, Networks: []string{"fk-itest-stale-net"}}},
+	}, Assertions: []LabAssert{{Type: "container_running", Container: "fk-itest-stale"}}}
+	t.Cleanup(func() { _ = e.CleanLab(context.WithoutCancel(ctx), lab, d) })
+	if err := e.ResetLab(ctx, lab, d, nil); err != nil {
+		t.Fatal(err)
+	}
+	only := LabelLab + "=" + lab
+	count := func() int {
+		cs, _ := e.Client.ContainerList(ctx, client.ContainerListOptions{All: true, Filters: client.Filters{}.Add("label", only)})
+		ns, _ := e.Client.NetworkList(ctx, client.NetworkListOptions{Filters: client.Filters{}.Add("label", only)})
+		return len(cs.Items) + len(ns.Items)
+	}
+	if err := e.reapStaleLabs(ctx, time.Hour, only); err != nil || count() != 2 {
+		t.Fatalf("a fresh lab was removed (err %v, %d resources left)", err, count())
+	}
+	// A cutoff in the future makes the lab look old.
+	if err := e.reapStaleLabs(ctx, -time.Minute, only); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != 0 {
+		t.Errorf("%d resources of a stale lab are left", n)
+	}
+}
+
+// Stopping a run (the learner's Stop button cancels the context) must end it
+// promptly and still clean up, whether it's building or already running.
+func TestIntegrationCancel(t *testing.T) {
+	e := dockerEngine(t)
+	cases := map[string]struct {
+		files map[string]string
+		spec  Spec
+		// cancel once this much of the run's output has appeared
+		after string
+	}{
+		"during the build": {
+			files: map[string]string{"Dockerfile": "FROM busybox:1.36\nRUN echo fk-slow-step && sleep 120\n"},
+			spec:  Spec{Mode: ModeBuild},
+			after: "fk-slow-step",
+		},
+		"while running": {
+			files: map[string]string{"Dockerfile": "FROM busybox:1.36\nEXPOSE 8080\nCMD [\"sleep\", \"600\"]\n"},
+			spec: Spec{Mode: ModeRuntime, RuntimeAssertions: &RuntimeAssertions{
+				// Nothing listens on 8080, so this retries until stopped.
+				HTTPChecks: []HTTPCheck{{Port: 8080, Path: "/", TimeoutMs: 120_000}},
+			}},
+			after: "Starting",
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			out := &streamed{}
+			go func() {
+				for ctx.Err() == nil {
+					if strings.Contains(out.String(), tc.after) {
+						time.Sleep(500 * time.Millisecond)
+						cancel()
+						return
+					}
+					time.Sleep(100 * time.Millisecond)
+				}
+			}()
+			start := time.Now()
+			res := Grade(ctx, Job{Spec: tc.spec, Files: tc.files, Timeout: 5 * time.Minute, OnOutput: out.fn})
+			took := time.Since(start)
+			if ctx.Err() == nil {
+				t.Fatalf("finished before it was stopped: %+v\n%s", res, tail(out.String(), 800))
+			}
+			if res.Passed {
+				t.Error("a stopped run passed")
+			}
+			if took > 45*time.Second {
+				t.Errorf("took %v to stop", took)
+			}
+			assertNoLeftovers(t, e, res.Report.Session)
+		})
+	}
+}
+
+// A script written on Windows (CRLF) and never chmod'ed still runs in the image.
+func TestIntegrationScriptsRun(t *testing.T) {
+	dockerEngine(t)
+	// A unique marker keeps BuildKit from serving the RUN step from cache,
+	// which would hide the script's output on a second run.
+	marker := fmt.Sprintf("fk-script-ran-%d", time.Now().UnixNano())
+	res := Grade(t.Context(), Job{
+		Spec: Spec{Mode: ModeBuild},
+		Files: map[string]string{
+			"Dockerfile": "FROM busybox:1.36\r\nCOPY entry.sh /entry.sh\r\nRUN /entry.sh\r\n",
+			"entry.sh":   "#!/bin/sh\r\nset -e\r\necho " + marker + "\r\n",
+		},
+		Timeout: 2 * time.Minute,
+	})
+	requirePassed(t, res)
+	if !strings.Contains(res.Stdout+res.Stderr, marker) {
+		t.Errorf("the script's output isn't in the build log:\n%s", tail(res.Stdout+res.Stderr, 800))
+	}
 }
