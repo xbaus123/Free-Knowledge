@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import * as engine from "../lib/engine";
+import { setRemoteMediaAllowed, useRemoteMediaAllowed } from "../lib/media";
 import { importWithPrompts } from "../lib/studio";
 import { BookmarkIcon } from "./BookmarkIcon";
 
@@ -18,6 +19,7 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
   const [progress, setProgress] = useState<engine.Progress>();
   const [runtimes, setRuntimes] = useState<engine.RuntimeInfo[]>([]);
   const [error, setError] = useState<string>();
+  const remoteMedia = useRemoteMediaAllowed();
   const [notice, setNotice] = useState<string>();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
@@ -98,6 +100,13 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
           >
             Import course (.dojo)
           </button>
+          <label
+            className="ml-auto flex items-center gap-2 text-xs text-zinc-400"
+            title="Off: lessons never contact the internet. Images and videos stored with a course always show."
+          >
+            <input type="checkbox" checked={remoteMedia} onChange={(e) => setRemoteMediaAllowed(e.target.checked)} className="accent-indigo-500" />
+            Load images and videos from the internet in lessons
+          </label>
         </div>
 
         {error && <p className="mb-6 rounded border border-red-900 bg-red-950/40 p-3 text-sm text-red-300">{error}</p>}

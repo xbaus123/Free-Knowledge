@@ -61,6 +61,8 @@ export interface Course {
   bookmarks?: boolean;
   /** Docker images the course's lessons need, offered for download up front. */
   precacheImages?: string[];
+  /** Lessons can show media from the course's shared assets/ folder. */
+  sharedAssets?: boolean;
   source: "user" | "bundled";
   lessons: LessonSummary[];
   problems?: string[];
@@ -300,14 +302,14 @@ export interface Bookmark {
   updatedAt: string;
 }
 
-interface EngineInfo {
+export interface EngineInfo {
   baseUrl: string;
   wsUrl: string;
   token: string;
 }
 
 let infoPromise: Promise<EngineInfo> | undefined;
-function engineInfo(): Promise<EngineInfo> {
+export function engineInfo(): Promise<EngineInfo> {
   // `npm run dev:web` runs the UI in a plain browser against `npm run dev:engine`,
   // on separate ports so it can run alongside `npm run tauri dev`.
   const devToken = import.meta.env.DEV && !isTauri() ? import.meta.env.VITE_FK_ENGINE_TOKEN : undefined;

@@ -27,15 +27,23 @@ import (
 //	dojo.json                 {"format": 1, "id": "<course-id>", ...}
 //	course.json
 //	<lesson-id>/lesson.md, config.json, starter.*, solution_test.*, reference.*
+//	<lesson-id>/assets/…      images and videos (format 2)
+//	assets/…                  the course's shared media (format 2)
 //
-// Only those names are accepted on import.
-const DojoFormat = 1
-
-// Import limits, to refuse zip bombs and junk.
+// Only those names are accepted on import. Archives with media are format 2
+// so older versions of the app refuse them with a clear message rather than
+// an "unexpected file" error; a course without media is still format 1.
 const (
-	maxEntries      = 2000
+	DojoFormat      = 1
+	DojoFormatMedia = 2
+)
+
+// Import limits, to refuse zip bombs and junk. Media files have no size
+// limit (lessons may ship long videos); they are streamed to disk.
+const (
+	maxEntries      = 10000
 	maxFileBytes    = 5 << 20
-	maxArchiveBytes = 50 << 20
+	maxArchiveBytes = 50 << 20 // text files only
 )
 
 var ErrValidation = errors.New("course failed validation")
@@ -77,9 +85,12 @@ func (s *Studio) CheckLesson(ctx context.Context, courseID, lessonID string) (Le
 		return LessonCheckDetail{}, err
 	}
 	d := LessonCheckDetail{LessonCheck: LessonCheck{LessonID: l.ID, Title: l.Title}}
-	switch {
+	switch missing := l.MissingMedia(); {
 	case !l.Valid():
 		d.Problem = strings.Join(l.Problems, "; ")
+		return d, nil
+	case len(missing) > 0:
+		d.Problem = "lesson.md shows media that isn't there: " + strings.Join(missing, ", ")
 		return d, nil
 	case l.Kind == course.KindSystemDesign:
 		return checkDesignLesson(l, d)
@@ -216,7 +227,7 @@ func (s *Studio) Export(ctx context.Context, courseID, dest, engineVersion strin
 		return nil, err
 	}
 	defer os.Remove(tmp.Name())
-	if err := writeDojo(tmp, c, dojoManifest{Format: DojoFormat, ID: c.ID, Title: c.Title, ExportedAt: time.Now().UTC(), Engine: engineVersion}); err != nil {
+	if err := writeDojo(tmp, c, dojoManifest{ID: c.ID, Title: c.Title, ExportedAt: time.Now().UTC(), Engine: engineVersion}); err != nil {
 		tmp.Close()
 		return nil, err
 	}
@@ -227,9 +238,36 @@ func (s *Studio) Export(ctx context.Context, courseID, dest, engineVersion strin
 }
 
 func writeDojo(w io.Writer, c *course.Course, manifest dojoManifest) error {
+	// Collect the media first: it decides the format.
+	var media []string // archive names, also the path under c.Dir
+	addMedia := func(prefix string) error {
+		list, err := listAssets(filepath.Join(c.Dir, filepath.FromSlash(prefix)))
+		for _, a := range list {
+			media = append(media, prefix+"/"+a.Path)
+		}
+		return err
+	}
+	if c.SharedAssets {
+		if err := addMedia(course.AssetsDir); err != nil {
+			return err
+		}
+	}
+	for _, l := range c.Lessons {
+		if err := addMedia(l.ID + "/" + course.AssetsDir); err != nil {
+			return err
+		}
+	}
+	manifest.Format = DojoFormat
+	if len(media) > 0 {
+		manifest.Format = DojoFormatMedia
+	}
+
 	zw := zip.NewWriter(w)
+	create := func(name string, method uint16) (io.Writer, error) {
+		return zw.CreateHeader(&zip.FileHeader{Name: name, Method: method, Modified: manifest.ExportedAt})
+	}
 	add := func(name string, data []byte) error {
-		f, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: manifest.ExportedAt})
+		f, err := create(name, zip.Deflate)
 		if err != nil {
 			return err
 		}
@@ -275,6 +313,27 @@ func writeDojo(w io.Writer, c *course.Course, manifest dojoManifest) error {
 			if err := add(l.ID+"/"+e.Name(), data); err != nil {
 				return err
 			}
+		}
+	}
+	for _, name := range media {
+		// Stored, not deflated: images and video are already compressed,
+		// and streaming keeps memory flat for large files.
+		method := zip.Store
+		if strings.HasSuffix(name, ".svg") {
+			method = zip.Deflate
+		}
+		f, err := create(name, method)
+		if err != nil {
+			return err
+		}
+		in, err := os.Open(filepath.Join(c.Dir, filepath.FromSlash(name)))
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(f, in)
+		in.Close()
+		if err != nil {
+			return err
 		}
 	}
 	return zw.Close()
@@ -365,8 +424,8 @@ func readManifest(zr *zip.Reader) (dojoManifest, error) {
 		if err := json.Unmarshal(data, &m); err != nil {
 			return m, fmt.Errorf("dojo.json: %w", err)
 		}
-		if m.Format != DojoFormat {
-			return m, fmt.Errorf("unsupported .dojo format %d (this app reads format %d)", m.Format, DojoFormat)
+		if m.Format != DojoFormat && m.Format != DojoFormatMedia {
+			return m, fmt.Errorf("unsupported .dojo format %d (this app reads formats %d and %d); update the app to open it", m.Format, DojoFormat, DojoFormatMedia)
 		}
 		if !course.ValidID(m.ID) {
 			return m, fmt.Errorf("dojo.json: invalid course id %q", m.ID)
@@ -397,16 +456,22 @@ func extract(zr *zip.Reader, dir string) error {
 		if name == "dojo.json" {
 			continue
 		}
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if isMediaEntry(name) {
+			if err := extractStream(f, target); err != nil {
+				return err
+			}
+			continue
+		}
 		data, err := readEntry(f)
 		if err != nil {
 			return err
 		}
 		if total += int64(len(data)); total > maxArchiveBytes {
 			return errors.New("archive is too large when unpacked")
-		}
-		target := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
 		}
 		if err := os.WriteFile(target, data, 0o644); err != nil {
 			return err
@@ -419,6 +484,9 @@ func checkEntryName(name string) error {
 	bad := fmt.Errorf("unexpected file %q in archive", name)
 	if strings.Contains(name, "\\") || path.IsAbs(name) || path.Clean(name) != name {
 		return bad
+	}
+	if isMediaEntry(name) {
+		return nil
 	}
 	parts := strings.Split(name, "/")
 	switch len(parts) {
@@ -437,6 +505,40 @@ func checkEntryName(name string) error {
 		}
 	}
 	return nil
+}
+
+// isMediaEntry reports whether an archive name is a shared asset
+// (assets/…) or a lesson's (<lesson>/assets/…).
+func isMediaEntry(name string) bool {
+	rest, ok := strings.CutPrefix(name, course.AssetsDir+"/")
+	if !ok {
+		lesson, after, found := strings.Cut(name, "/")
+		if !found || !course.ValidID(lesson) || lesson == course.AssetsDir {
+			return false
+		}
+		if rest, ok = strings.CutPrefix(after, course.AssetsDir+"/"); !ok {
+			return false
+		}
+	}
+	return course.ValidAssetPath(rest)
+}
+
+// extractStream copies a media entry to disk without holding it in memory.
+func extractStream(f *zip.File, target string) error {
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer rc.Close()
+	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return fmt.Errorf("write %q: %w", f.Name, err)
+	}
+	if _, err := io.Copy(out, rc); err != nil {
+		out.Close()
+		return fmt.Errorf("read %q: %w", f.Name, err)
+	}
+	return out.Close()
 }
 
 // readEntry reads a zip entry, enforcing the size limit on the actual bytes

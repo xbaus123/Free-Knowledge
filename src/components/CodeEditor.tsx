@@ -19,8 +19,11 @@ interface Props {
   readOnly?: boolean;
   /** Problems to underline, e.g. a Dockerfile's lint failures (1-based lines). */
   markers?: EditorMarker[];
+  /** Receives the editor once it's mounted, e.g. to insert text at the cursor. */
+  onEditor?: (editor: MonacoEditor | undefined) => void;
 }
 
+export type MonacoEditor = import("monaco-editor").editor.IStandaloneCodeEditor;
 type MonacoModel = import("monaco-editor").editor.ITextModel;
 
 export interface EditorMarker {
@@ -29,7 +32,7 @@ export interface EditorMarker {
   severity?: "error" | "warning";
 }
 
-export function CodeEditor({ path, language, value, onChange, onSubmit, onRun, onSave, autoFocus = true, readOnly = false, markers }: Props) {
+export function CodeEditor({ path, language, value, onChange, onSubmit, onRun, onSave, autoFocus = true, readOnly = false, markers, onEditor }: Props) {
   const [monaco, setMonaco] = useState<Monaco>();
   // Monaco binds commands once at mount; read the latest callbacks through refs.
   const submitRef = useRef(onSubmit);
@@ -38,6 +41,8 @@ export function CodeEditor({ path, language, value, onChange, onSubmit, onRun, o
   runRef.current = onRun;
   const saveRef = useRef(onSave);
   saveRef.current = onSave;
+  const onEditorRef = useRef(onEditor);
+  onEditorRef.current = onEditor;
 
   const handleMount: OnMount = (editor, monaco) => {
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => submitRef.current?.());
@@ -47,6 +52,8 @@ export function CodeEditor({ path, language, value, onChange, onSubmit, onRun, o
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current?.());
     if (autoFocus) editor.focus();
     setMonaco(monaco);
+    onEditorRef.current?.(editor);
+    editor.onDidDispose(() => onEditorRef.current?.(undefined));
   };
 
   // Markers belong to the file's model, which Monaco keys by `path`.

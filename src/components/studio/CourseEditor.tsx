@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as engine from "../../lib/engine";
 import * as studio from "../../lib/studio";
-import { CodeEditor } from "../CodeEditor";
+import { CodeEditor, type MonacoEditor } from "../CodeEditor";
 import { SystemCanvas } from "../design/SystemCanvas";
 import { Markdown } from "../Markdown";
 import { TestList } from "../OutputPanel";
 import { LayerBreakdownBar } from "../docker/LayerBreakdownBar";
 import { DockerSettings } from "./DockerSettings";
+import { LessonMedia } from "./LessonMedia";
 import { MultiFileEditor } from "./MultiFileEditor";
 import { QuizBuilder } from "./QuizBuilder";
 import { Field, inputClass } from "./StudioHome";
@@ -101,6 +102,9 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
   const [notice, setNotice] = useState<string>();
   const [adding, setAdding] = useState(false);
   const [showCaps, setShowCaps] = useState(false);
+  // Bumped after media uploads and deletes so the preview reloads them.
+  const [mediaRev, setMediaRev] = useState(0);
+  const mdEditor = useRef<MonacoEditor | undefined>(undefined);
 
   // Latest draft for save-before-navigate/check/export. Updated synchronously
   // in `update`, since a click can land before React re-renders after typing.
@@ -121,6 +125,7 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
       language: c.language,
       bookmarks: c.bookmarks,
       precache_images: c.precacheImages ?? [],
+      shared_assets: c.sharedAssets,
     });
     setImagesText((c.precacheImages ?? []).join(", "));
     return c;
@@ -232,6 +237,7 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
         .filter(Boolean);
       await studio.updateCourse(courseId, { ...meta, precache_images });
       await loadCourse();
+      setMediaRev((r) => r + 1); // shared media may have been turned on or off
       setShowSettings(false);
     });
 
@@ -289,6 +295,20 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
     draftRef.current = { ...draftRef.current, ...patch };
     setDraft(draftRef.current);
   };
+  /** Inserts Markdown at the Instructions cursor (the editor's onChange updates the draft), or appends it. */
+  const insertMarkdown = useCallback((text: string) => {
+    const ed = mdEditor.current;
+    const sel = ed?.getSelection();
+    if (ed && sel) {
+      ed.executeEdits("media", [{ range: sel, text, forceMoveMarkers: true }]);
+      ed.pushUndoStop();
+      ed.focus();
+    } else if (draftRef.current) {
+      const md = draftRef.current.markdown;
+      draftRef.current = { ...draftRef.current, markdown: md.replace(/\n*$/, "\n") + text.replace(/^\n/, "\n") };
+      setDraft(draftRef.current);
+    }
+  }, []);
   const ext = extension(draft?.language);
   const caps: engine.Capabilities = draft?.capabilities ?? { scratchpad: false, multi_file: false, telemetry: false };
   const isDocker = draft?.type === "docker";
@@ -447,6 +467,19 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
             />
             Allow bookmarks
             <span className="text-xs text-zinc-500">Learners can save their place without completing lessons.</span>
+          </label>
+          <label
+            className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm text-zinc-300 sm:col-span-3"
+            title="Adds an assets/ folder beside course.json. Any lesson can show its images and videos as ../assets/<file>, so you store a logo or diagram once."
+          >
+            <input
+              type="checkbox"
+              checked={!!meta.shared_assets}
+              onChange={(e) => setMeta({ ...meta, shared_assets: e.target.checked || undefined })}
+              className="accent-indigo-500"
+            />
+            Shared media folder
+            <span className="text-xs text-zinc-500">Images and videos every lesson can use. Turning it off keeps the files but lessons can't show them.</span>
           </label>
           <div className="flex items-end justify-end gap-2 sm:col-start-3">
             <button onClick={() => setShowSettings(false)} className="rounded px-3 py-1.5 text-sm text-zinc-400 hover:bg-zinc-800">
@@ -798,7 +831,16 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                     onSubmit={runCheck}
                   />
                 ) : (
-                  <>
+                  <MaybeMedia
+                    enabled={activeTab === "instructions"}
+                    courseId={courseId}
+                    lessonId={draft.id}
+                    markdown={draft.markdown}
+                    onInsert={insertMarkdown}
+                    onChanged={() => setMediaRev((r) => r + 1)}
+                    onError={setError}
+                    rev={mediaRev}
+                  >
                     <div className={activeTab === "instructions" ? "w-1/2 border-r border-zinc-800" : "w-full"}>
                       <CodeEditor
                         path={`studio/${courseId}/${draft.id}/${activeTab.replace(":", "-")}.${activeTab === "instructions" ? "md" : extension(tabLanguage(activeTab))}`}
@@ -812,14 +854,15 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                         onSave={save}
                         onSubmit={runCheck}
                         autoFocus={false}
+                        onEditor={activeTab === "instructions" ? (ed) => (mdEditor.current = ed) : undefined}
                       />
                     </div>
                     {activeTab === "instructions" && (
                       <div className="w-1/2 overflow-auto px-6 py-5">
-                        <Markdown>{draft.markdown}</Markdown>
+                        <Markdown media={{ courseId, lessonId: draft.id, rev: mediaRev }}>{draft.markdown}</Markdown>
                       </div>
                     )}
-                  </>
+                  </MaybeMedia>
                 )}
               </div>
 
@@ -830,6 +873,11 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
       </div>
     </div>
   );
+}
+
+/** LessonMedia around the Instructions editor; other tabs render their editor as-is. */
+function MaybeMedia({ enabled, children, ...props }: { enabled: boolean; children: React.ReactNode } & Omit<Parameters<typeof LessonMedia>[0], "children">) {
+  return enabled ? <LessonMedia {...props}>{children}</LessonMedia> : <>{children}</>;
 }
 
 const SIMULATION_EXAMPLE = `{

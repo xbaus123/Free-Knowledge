@@ -2,7 +2,7 @@
 // `npm run dev:web`.
 import { isTauri } from "@tauri-apps/api/core";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
-import { EngineError, request, type Capabilities, type DockerSpec, type GradeResult, type SimResult, type SimulationConfig } from "./engine";
+import { EngineError, engineInfo, request, type Capabilities, type DockerSpec, type GradeResult, type SimResult, type SimulationConfig } from "./engine";
 
 export interface CourseMeta {
   title: string;
@@ -14,7 +14,45 @@ export interface CourseMeta {
   bookmarks?: boolean;
   /** Docker images the course's lessons use, offered to learners as one download. */
   precache_images?: string[];
+  /** A course-level assets/ folder whose media every lesson can show as ../assets/<file>. */
+  shared_assets?: boolean;
 }
+
+/** An image or video in an assets/ folder. */
+export interface Asset {
+  /** Inside assets/. */
+  path: string;
+  size: number;
+  video: boolean;
+}
+
+export interface AssetList {
+  lesson: Asset[];
+  /** The course's shared media (empty unless sharedAssets). */
+  course: Asset[];
+  sharedAssets: boolean;
+}
+
+const assetsBase = (courseId: string, lessonId: string | null) =>
+  `/studio/courses/${encodeURIComponent(courseId)}` + (lessonId ? `/lessons/${encodeURIComponent(lessonId)}` : "") + "/assets";
+
+export const listAssets = (courseId: string, lessonId: string) => request<AssetList>(assetsBase(courseId, lessonId));
+
+/** Uploads an image or video to the lesson's assets/ (or the course's, with lessonId null). */
+export async function uploadAsset(courseId: string, lessonId: string | null, file: Blob, name: string): Promise<Asset> {
+  const { baseUrl, token } = await engineInfo();
+  const res = await fetch(`${baseUrl}${assetsBase(courseId, lessonId)}?name=${encodeURIComponent(name)}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+  const body = await res.json();
+  if (!res.ok) throw new EngineError(body.error ?? `engine returned ${res.status}`, res.status, body);
+  return body as Asset;
+}
+
+export const deleteAsset = (courseId: string, lessonId: string | null, path: string) =>
+  request<void>(`${assetsBase(courseId, lessonId)}/${path.split("/").map(encodeURIComponent).join("/")}`, { method: "DELETE" });
 
 export type LessonType = "code" | "article" | "quiz" | "system-design" | "docker";
 

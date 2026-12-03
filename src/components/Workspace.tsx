@@ -672,7 +672,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                 </ul>
               </div>
             )}
-            <Markdown>{lesson.markdown}</Markdown>
+            <Markdown media={{ courseId, lessonId: lesson.id }}>{lesson.markdown}</Markdown>
           </>
         ) : (
           <p className="text-sm text-zinc-500">Loading…</p>
@@ -783,7 +783,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
           <FindBar target={lessonTextRef} contentKey={lesson.markdown} enabled={!scratchpadOpen} />
           <div ref={lessonTextRef} className="min-h-0 flex-1 overflow-auto">
             <article className="mx-auto max-w-3xl px-8 py-10">
-              <Markdown>{lesson.markdown}</Markdown>
+              <Markdown media={{ courseId, lessonId: lesson.id }}>{lesson.markdown}</Markdown>
               <div className="mt-10 flex items-center justify-between gap-4 border-t border-zinc-800 pt-6">
                 {completed ? (
                   <span className="text-sm text-emerald-400">✓ Completed</span>

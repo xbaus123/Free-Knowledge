@@ -104,6 +104,9 @@ type courseFile struct {
 	// PrecacheImages are Docker images the course's lessons use, offered as
 	// a one-click pull so lessons run without waiting on the network.
 	PrecacheImages []string `json:"precache_images"`
+	// SharedAssets turns on the course-level assets/ folder, whose images
+	// and videos any lesson can show as ../assets/<file>.
+	SharedAssets bool `json:"shared_assets"`
 }
 
 type lessonConfig struct {
@@ -311,11 +314,13 @@ type Course struct {
 	// Bookmarks: learners can bookmark where they are in the course.
 	Bookmarks bool `json:"bookmarks,omitempty"`
 	// PrecacheImages are the Docker images the course needs locally.
-	PrecacheImages []string        `json:"precacheImages,omitempty"`
-	Source         string          `json:"source"`
-	Lessons        []LessonSummary `json:"lessons"`
-	Problems       []string        `json:"problems,omitempty"`
-	Dir            string          `json:"-"`
+	PrecacheImages []string `json:"precacheImages,omitempty"`
+	// SharedAssets: lessons can show media from the course's assets/.
+	SharedAssets bool            `json:"sharedAssets,omitempty"`
+	Source       string          `json:"source"`
+	Lessons      []LessonSummary `json:"lessons"`
+	Problems     []string        `json:"problems,omitempty"`
+	Dir          string          `json:"-"`
 }
 
 type LessonSummary struct {
@@ -358,6 +363,8 @@ type Lesson struct {
 	// Tests has one suite per language, primary first.
 	Tests         []TestSuite `json:"-"`
 	ReferenceFile string      `json:"-"`
+	// sharedAssets is the course's SharedAssets, for MissingMedia.
+	sharedAssets bool
 }
 
 // TestSuite is a code lesson's tests in one language.
@@ -437,7 +444,7 @@ func loadCourse(root Root, id string) (*Course, error) {
 		return c, nil
 	}
 	c.Title, c.Description, c.Author, c.Version, c.Language = cf.Title, cf.Description, cf.Author, cf.Version, cf.Language
-	c.Bookmarks, c.PrecacheImages = cf.Bookmarks, cf.PrecacheImages
+	c.Bookmarks, c.PrecacheImages, c.SharedAssets = cf.Bookmarks, cf.PrecacheImages, cf.SharedAssets
 	if c.Title == "" {
 		c.Title = id
 	}
@@ -446,13 +453,13 @@ func loadCourse(root Root, id string) (*Course, error) {
 	if len(ids) == 0 {
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
-			if e.IsDir() && ValidID(e.Name()) {
+			if e.IsDir() && ValidID(e.Name()) && e.Name() != AssetsDir {
 				ids = append(ids, e.Name()) // ReadDir is sorted by name
 			}
 		}
 	}
 	for _, lid := range ids {
-		if !ValidID(lid) {
+		if !ValidID(lid) || lid == AssetsDir {
 			c.Problems = append(c.Problems, fmt.Sprintf("invalid lesson id %q in course.json", lid))
 			continue
 		}
@@ -471,7 +478,7 @@ func loadLesson(c *Course, id string) (*Lesson, error) {
 	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
 		return nil, fmt.Errorf("folder missing")
 	}
-	l := &Lesson{CourseID: c.ID, Dir: dir}
+	l := &Lesson{CourseID: c.ID, Dir: dir, sharedAssets: c.SharedAssets}
 	l.ID = id
 	l.Kind = KindCode
 	l.Language = c.Language

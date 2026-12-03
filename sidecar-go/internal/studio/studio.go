@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -41,6 +42,9 @@ type CourseMeta struct {
 	// PrecacheImages are Docker images the course's lessons need. In an
 	// update, leaving it out keeps the current list; [] clears it.
 	PrecacheImages []string `json:"precache_images,omitempty"`
+	// SharedAssets turns on the course-level assets/ folder for media that
+	// any lesson can show as ../assets/<file>.
+	SharedAssets bool `json:"shared_assets,omitempty"`
 }
 
 var imageRef = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:@-]{0,254}$`)
@@ -300,15 +304,28 @@ func copyDir(src, dst string) error {
 		case d.IsDir():
 			return os.MkdirAll(target, 0o755)
 		case d.Type().IsRegular():
-			data, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
-			return os.WriteFile(target, data, 0o644)
+			return copyFile(p, target) // streamed: assets can be large videos
 		default:
 			return nil // skip symlinks and other special files
 		}
 	})
+}
+
+func copyFile(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }
 
 // --- lessons ---

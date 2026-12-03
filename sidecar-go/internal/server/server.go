@@ -78,6 +78,7 @@ func (s *Server) Handler() http.Handler {
 	s.studioRoutes(mux)
 	s.telemetryRoutes(mux)
 	s.dockerRoutes(mux)
+	s.assetRoutes(mux)
 	return s.guard(mux)
 }
 
