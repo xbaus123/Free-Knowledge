@@ -1,7 +1,8 @@
 """Error detection: a parity bit, a CRC by hand, and a real Ethernet frame.
 
-You write four short pieces. Look for "YOUR TURN".
-Everything else is already done.
+You write four short pieces.
+Look for "YOUR TURN", and replace each "raise NotImplementedError" line
+with your code. Everything else is already done.
 """
 
 import zlib

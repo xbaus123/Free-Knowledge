@@ -1,5 +1,5 @@
 {
-  "title": "IP Headers and Ping in Python",
+  "title": "IP Headers in Python",
   "language": "python",
   "timeoutMs": 10000,
   "capabilities": { "scratchpad": true }

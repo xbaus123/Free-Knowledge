@@ -1,46 +1,68 @@
-# IP Headers and Ping in Python
+# IP Headers in Python
 
 *Chapter 4 · The Network Layer.*
 
-Now build the packets from the last few lessons by hand: read an IPv4 header, check its checksum, forward it like a router does, and build the ICMP Echo Request that `ping` sends.
+When a packet reaches a router, the router reads its header, checks that it wasn't damaged, lowers the TTL, and sends it on. In this exercise you'll write each of those, using a real ping packet.
 
-## The Internet checksum
+There are four steps, and each one is only a few lines.
 
-IP, ICMP, UDP, and TCP all use the same simple checksum (RFC 1071):
+## Step 1: read the header
 
-1. Split the data into **16-bit words** (pairs of bytes, big-endian). If there's an odd byte at the end, pad it with a zero byte.
-2. **Add** all the words.
-3. Whenever the sum goes over 16 bits, **fold** the carry back in: `s = (s & 0xFFFF) + (s >> 16)`.
-4. Take the **ones' complement**: `~s & 0xFFFF`.
-
-The sender computes it with the checksum field set to 0, then writes the result in. The neat part: run the same checksum over a header **with** its correct checksum in place and you get **0**. That's how a receiver checks it.
-
-## Unpacking bytes
-
-`raw[8]` is the TTL byte (an `int`). Two bytes as a 16-bit number: `int.from_bytes(raw[2:4], "big")`. The first byte holds two 4-bit fields: `raw[0] >> 4` is the version, `raw[0] & 0x0F` is the IHL. The `struct` module works too, if you know it.
-
-The IPv4 header, by byte offset:
+A packet arrives as raw bytes, `raw`. Every field is at a fixed position, so reading one is just slicing:
 
 | Bytes | Field |
 |---|---|
-| 0 | version (high 4 bits), IHL (low 4 bits) |
+| 0 | version and header length, half a byte each |
 | 2–3 | total length |
-| 4–5 | identification |
-| 6–7 | flags (top 3 bits) and fragment offset (low 13 bits) |
 | 8 | TTL |
 | 9 | protocol |
 | 10–11 | header checksum |
 | 12–15 | source address |
 | 16–19 | destination address |
 
-## Your task
+One byte, like `raw[8]`, is already a number from 0 to 255. A slice, like `raw[12:16]`, is 4 bytes.
 
-Implement these in the editor:
+In `parse_header(raw)`, the version and total length are done for you. Fill in the other four fields. `PROTOCOLS` turns a protocol number into its name, and `bytes_to_ip` turns 4 bytes into text like `"172.20.10.2"`.
 
-- `checksum(data)`: the Internet checksum of some bytes.
-- `parse_header(raw)`: a dictionary of the header's fields (see the starter for the exact keys). The **flags** are bits in byte 6: `0x40` is DF and `0x20` is MF. The fragment offset counts 8-byte units, so return it **in bytes** (multiply by 8).
-- `header_ok(raw)`: `True` if the header's checksum is right. Only check the header itself, `IHL × 4` bytes.
-- `forward(raw)`: what a router does. Return a new copy with the TTL one lower and a freshly computed checksum, or `None` if the TTL would reach 0 (the router drops it, and sends an ICMP Time Exceeded). Leave the data after the header untouched.
-- `echo_request(identifier, sequence, payload)`: the bytes of an ICMP Echo Request: type 8, code 0, checksum, identifier, sequence number, then the payload.
+## Step 2: the checksum
 
-Use **Run** to try things out, and **Submit** to run the tests.
+IP, ICMP, UDP, and TCP all use the same simple checksum. The recipe:
+
+1. Take the data 2 bytes at a time. Each pair is one 16-bit number, called a **word**.
+2. Add each word to a total. If the total gets bigger than `0xFFFF`, the largest 16-bit number, carry the extra around: subtract `0x10000` and add 1.
+3. At the end, flip every bit.
+
+Here it is for three words, `4500 0054 c000`. All the numbers are hexadecimal:
+
+| word | total + word | Bigger than `ffff`? | total afterwards |
+|---|---|---|---|
+| `4500` | `4500` | no | `4500` |
+| `0054` | `4554` | no | `4554` |
+| `c000` | `10554` | yes: subtract `10000`, add 1 | `0555` |
+
+Flip every bit of `0555` and you get `faaa`, the checksum.
+
+In `checksum(data)`, parts 1 and 3 are done for you. You write part 2, the inside of the loop.
+
+**Stuck?** Put `print(hex(word), hex(total))` at the end of your loop, click **Run**, and compare with the table. (Python leaves off leading zeros, so `0054` prints as `0x54`.)
+
+## Step 3: check a header
+
+The sender computes the checksum and stores it in bytes 10 and 11. Here's the neat part: run the same checksum over a header with its correct checksum **in place**, and you get exactly **0**. That's how a receiver checks for damage.
+
+`header_ok(raw)` returns `True` if the checksum of the header comes out as 0. Our headers have no options, so the header is the first 20 bytes, `raw[:20]`. Anything after that is data, which the header checksum doesn't cover.
+
+## Step 4: forward it
+
+`forward(raw)` does a router's job:
+
+- If the TTL is 1 or less, it would reach 0, so the packet is dropped: return `None`.
+- Otherwise, lower the TTL by 1.
+
+The lines that write the new checksum are already there. Changing the TTL changes the header, so every router on the path has to do this.
+
+Once it works, uncomment the last lines of the file and click **Run**. They forward one ping over and over, and you'll watch its TTL count down until it's dropped. That's what stops a lost packet from circling the Internet forever.
+
+Do one step at a time. **Run tests** runs tests for each step, so you can check step 1 before you start step 2.
+
+Want more? An optional challenge at the end of this chapter has you read every field of the header and build the message that `ping` sends.

@@ -4,7 +4,8 @@ Going down, each layer puts its own header in front of what it gets.
 Coming up, each layer removes its own header and hands up the rest.
 
 You write three functions: network_wrap, network_unwrap, and send.
-Look for "YOUR TURN". Everything else is already done.
+Look for "YOUR TURN", and replace each "raise NotImplementedError" line
+with your code. Everything else is already done.
 """
 
 import struct

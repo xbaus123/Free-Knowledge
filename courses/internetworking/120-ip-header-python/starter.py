@@ -1,82 +1,84 @@
-"""Reading, checking, and forwarding IPv4 headers, and building a ping."""
+"""Read an IPv4 header, check it, and forward it like a router does.
+
+You write four short pieces.
+Look for "YOUR TURN", and replace each "raise NotImplementedError" line
+with your code. Everything else is already done.
+"""
 
 PROTOCOLS = {1: "ICMP", 6: "TCP", 17: "UDP"}
 
-ICMP_ECHO_REQUEST = 8
-ICMP_ECHO_REPLY = 0
+
+def bytes_to_ip(raw):
+    """4 bytes -> text like '192.168.0.1' (already done)"""
+    return ".".join(str(b) for b in raw)
 
 
-def checksum(data):
-    """The Internet checksum (RFC 1071) of some bytes.
-
-    1. Pad an odd-length input with one zero byte.
-    2. Add up the 16-bit big-endian words.
-    3. Fold any carry above 16 bits back in: s = (s & 0xFFFF) + (s >> 16)
-    4. Return the ones' complement: ~s & 0xFFFF
-    """
-    # TODO
-    pass
+# --- Step 1: read the header --------------------------------------------------
 
 
 def parse_header(raw):
-    """Read an IPv4 header from raw bytes. Return a dictionary:
+    """Return the main fields of an IPv4 header as a dictionary."""
+    return {
+        "version": raw[0] >> 4,  # the high half of byte 0
+        "total_length": int.from_bytes(raw[2:4], "big"),  # bytes 2 and 3, as one number
+        # YOUR TURN. Replace each None.
+        "ttl": None,  # byte 8
+        "protocol": None,  # byte 9, as a name: look it up in PROTOCOLS
+        "source": None,  # bytes 12 to 15, using bytes_to_ip
+        "destination": None,  # bytes 16 to 19, using bytes_to_ip
+    }
 
-        {
-            "version": 4,
-            "header_length": 20,          # IHL * 4, in bytes
-            "total_length": 84,
-            "identification": 0x1C46,
-            "dont_fragment": True,        # byte 6 & 0x40
-            "more_fragments": False,      # byte 6 & 0x20
-            "fragment_offset": 0,         # low 13 bits of bytes 6-7, times 8
-            "ttl": 64,
-            "protocol": "ICMP",           # PROTOCOLS name, or "unknown"
-            "checksum": 0xB237,           # the field as it is, not recomputed
-            "source": "172.20.10.2",
-            "destination": "172.20.10.1",
-        }
-    """
-    # TODO
-    pass
+
+# --- Step 2: the checksum -----------------------------------------------------
+
+
+def checksum(data):
+    """The Internet checksum of data: checksum(bytes.fromhex("45000054c000")) == 0xFAAA."""
+    total = 0
+    for i in range(0, len(data), 2):
+        word = int.from_bytes(data[i:i + 2], "big")  # the next 2 bytes, as one number
+        # YOUR TURN. Add word to total. Then, if total is bigger than 0xFFFF,
+        # it no longer fits in 16 bits: subtract 0x10000 and add 1.
+        raise NotImplementedError
+    return 0xFFFF - total  # flip every bit
+
+
+# --- Step 3: is this header undamaged? ----------------------------------------
 
 
 def header_ok(raw):
-    """True if the checksum over the first IHL * 4 bytes comes out 0."""
-    # TODO
-    pass
+    """True if the checksum of the header (the first 20 bytes) comes out as 0."""
+    # YOUR TURN. One line: take the checksum of raw[:20] and compare it to 0.
+    raise NotImplementedError
+
+# --- Step 4: forward it, like a router ----------------------------------------
 
 
 def forward(raw):
-    """What a router does: return a copy with TTL - 1 and a new checksum.
+    """Return a copy with the TTL one lower, or None if the packet must be dropped."""
+    packet = bytearray(raw)  # a copy you can change, byte by byte
 
-    Return None if the TTL is 1 or less (it would reach 0: drop it).
-    To recompute, set bytes 10-11 to zero, take the checksum of the
-    header, and write it back big-endian. Keep any data after the header.
-    """
-    # TODO
-    pass
+    # YOUR TURN. If the TTL, packet[8], is 1 or less, return None.
+    # Otherwise, make packet[8] one lower.
+    raise NotImplementedError
 
-
-def echo_request(identifier, sequence, payload=b""):
-    """An ICMP Echo Request: type 8, code 0, checksum (2 bytes),
-    identifier (2 bytes), sequence (2 bytes), then the payload.
-
-    Compute the checksum over the whole message with the checksum
-    field set to zero.
-    """
-    # TODO
-    pass
+    # Already done: the header changed, so it needs a new checksum.
+    packet[10:12] = b"\x00\x00"
+    packet[10:12] = checksum(packet[:20]).to_bytes(2, "big")
+    return bytes(packet)
 
 
 if __name__ == "__main__":
-    header = bytes.fromhex("45000054 1c464000 40010000 ac140a02 ac140a01")
-    c = checksum(header)
-    if c is None:
-        print("Write checksum() first.")
-    else:
-        print(hex(c))  # 0xb237: put it in bytes 10-11 and the header checks out
-        good = header[:10] + c.to_bytes(2, "big") + header[12:]
-        print(parse_header(good))
-        print(header_ok(good))
-        print(forward(good))
-    print(echo_request(1, 0, b"hi"))
+    # A ping from 172.20.10.2 to 172.20.10.1
+    ping = bytes.fromhex("45000054 1c464000 4001b237 ac140a02 ac140a01")
+    print(parse_header(ping))
+
+    # Uncomment these as you finish each step.
+    # print("checksum:", hex(checksum(bytes.fromhex("45000054c000"))))
+    # print("header ok?", header_ok(ping))
+
+    # packet = ping
+    # while packet is not None:
+    #     print("TTL", packet[8], "ok?", header_ok(packet))
+    #     packet = forward(packet)
+    # print("TTL would be 0: dropped")
