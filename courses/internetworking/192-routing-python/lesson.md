@@ -2,34 +2,62 @@
 
 *Chapter 6 · Routing.*
 
-Time to build the decisions this chapter described. Every function here uses an example from the readings or drills, so you can check your answers against them.
+A router does two jobs. For every packet, it picks the best route from its table. In the background, it talks to its neighbors to keep that table right. In this exercise you'll write a small version of both.
 
-`ip_to_int`, `mask(prefix)`, and `parse_cidr` are already written for you at the top of the file.
+There are three steps, and each one is only a few lines. The examples all come from this chapter's readings.
 
-## Part 1: longest prefix match
+## Step 1: longest prefix match
 
-`lookup(table, destination)` walks the table and keeps the **longest** prefix that matches. A destination matches a prefix when its first *prefix* bits equal the network's:
+`lookup(table, destination)` picks the route for one packet. The table is a list of pairs, a prefix and where to send it:
 
 ```python
-dst & mask(length) == net & mask(length)
+table = [("200.23.16.0/21", 0), ("200.23.24.0/24", 1), ("200.23.24.0/21", 2), ("0.0.0.0/0", 3)]
 ```
 
-The default route `0.0.0.0/0` has length 0, so `mask(0)` is 0 and it matches everything, but it loses to any longer match. A real router does this in one TCAM clock cycle; a loop is fine for us.
+Several prefixes can match the same address, and the **longest** one wins. So go through the table and remember the best match so far, like finding the biggest number in a list. For `200.23.24.170`:
 
-## Part 2: Dijkstra
+| Prefix | Matches? | Length | Best so far |
+|---|---|---|---|
+| `200.23.16.0/21` | no | | none |
+| `200.23.24.0/24` | yes | 24 | interface 1 |
+| `200.23.24.0/21` | yes | 21, shorter | interface 1 |
+| `0.0.0.0/0` | yes | 0, shorter | interface 1 |
 
-`dijkstra(graph, source)` returns `{destination: (cost, first_hop)}`. Keep a set of finalized routers, and each round finalize the closest one you haven't finished. Python's `heapq` gives you "the closest" cheaply: push `(cost, router, first_hop)` and pop the smallest.
+Two helpers do the fiddly parts: `matches(cidr, address)` says whether an address is inside a prefix, and `prefix_length(cidr)` gives its length.
 
-The **first hop** is the trick: when you step out of the source, the first hop is the neighbor itself. After that, every router reached inherits the first hop of the router it was reached through.
+## Step 2: distance vector
 
-## Part 3: distance vector
+`dv_update(me, links, vectors)` works out a router's routes from what its neighbors report. The rule is the one from the reading:
 
-`dv_update(me, links, vectors)` is one round of Bellman-Ford: for each destination, try every neighbor, cost = **link cost + neighbor's reported cost**, and keep the cheapest. Leave out anything at 16 or more (RIP's infinity). One of the tests replays the first step of **count to infinity**: your code will happily make the same mistake router B did.
+> cost through a neighbor = **my link to it** + **the cost it reports**
 
-## Part 4: path vector and RPKI
+Keep the cheapest. Here's router A, with links to B (cost 1) and C (cost 4):
 
-- `accept_path(my_asn, as_path)`: reject a path with your own AS in it.
-- `prepend(my_asn, as_path)`: what you pass on to your neighbors.
-- `origin_validate(roas, prefix, origin_asn)`: **valid**, **invalid**, or **not found**, like the BGP security drill.
+| Through | To | Link + reported | What A does |
+|---|---|---|---|
+| B | B | 1 + 0 = 1 | new: save it |
+| B | C | 1 + 2 = 3 | new: save it |
+| B | D | 1 + 3 = 4 | new: save it |
+| B | E | 1 + 6 = 7 | new: save it |
+| C | C | 4 + 0 = 4 | 3 is cheaper: keep it |
+| C | B | 4 + 2 = 6 | 1 is cheaper: keep it |
+| C | D | 4 + 1 = 5 | 4 is cheaper: keep it |
+| C | E | 4 + 4 = 8 | 7 is cheaper: keep it |
 
-Use **Run** to try things out, and **Submit** to run the tests.
+The two loops that visit every neighbor and destination are written for you. You write the inside: add up the cost, and save the route if it's new or cheaper. Each route is saved as a pair, `(cost, next_hop)`, so D ends up as `(4, "B")`.
+
+**Stuck?** Put `print(neighbor, dest, total)` after you work out `total`, click **Run**, and compare with the table.
+
+## Step 3: path vector
+
+BGP avoids loops by passing along the whole path of networks, as a list of AS numbers. If your own number is already in the list, the route has been through you before, so you reject it.
+
+`accept_path(my_asn, as_path)` returns `True` if the path is safe to accept, and `False` if it contains `my_asn`.
+
+## Watch it go wrong
+
+Once step 2 works, uncomment the last lines of the file and click **Run**. The link to C has failed, but A and B keep believing each other, and the cost creeps up until it reaches RIP's infinity, 16, and the route finally disappears (`None`). That's **count to infinity** from the reading, and your own code is doing it.
+
+Do one step at a time. **Run tests** runs tests for each step, so you can check step 1 before you start step 2.
+
+Want more? An optional challenge at the end of this chapter has you write Dijkstra's algorithm, and the check that catches BGP hijacks.
