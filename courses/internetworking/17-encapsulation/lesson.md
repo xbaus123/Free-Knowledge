@@ -22,52 +22,66 @@ Each layer only ever reads the header its partner layer wrote. The network layer
 
 The data link layer is the only one that adds a trailer. It holds the **Frame Check Sequence (FCS)**: a checksum of the whole frame. If any bit was flipped on the wire, the receiver's checksum won't match, and the frame is thrown away.
 
-## Your task
+## Bytes in Python, in two minutes
 
-You'll build a tiny three-layer stack in Python using made-up but realistic headers. All numbers are **big-endian** ("network byte order"), which is what real Internet protocols use. Python's `struct` module does the packing: `struct.pack("!HH", 80, 443)` turns two numbers into 4 bytes, and `struct.unpack("!HH", data[:4])` turns them back. The `!` means network byte order, `H` is a 2-byte number, `I` is a 4-byte number, and `4s` / `6s` are 4 or 6 raw bytes.
+You need only basic Python here: functions, variables, and slicing. The one new idea is **bytes**, the raw data that travels over a network. `b"hello"` is 5 bytes. Join bytes with `+`, and slice them like a string.
 
-### Transport layer: the segment
+To put a number in a header, use `struct.pack`. `H` means "a 2-byte number", and `!` means **big-endian** (most significant byte first), also called **network byte order**, which Internet protocols use:
+
+```python
+struct.pack("!H", 80)         # 2 bytes: 00 50
+struct.pack("!HH", 80, 443)   # 4 bytes: 00 50 01 bb
+```
+
+## A worked example: the transport layer
+
+We'll use made-up but realistic headers. The number in brackets is each field's size in bytes:
 
 ```
 | src port (2) | dst port (2) | data length (2) | data ... |
 ```
 
-- `transport_wrap(data, src_port, dst_port)` returns the segment as bytes.
-- `transport_unwrap(segment)` returns `(src_port, dst_port, data)`.
+Wrapping means building the header, then putting it in front of the data:
 
-### Network layer: the packet
+```python
+def transport_wrap(data, src_port, dst_port):
+    header = struct.pack("!HHH", src_port, dst_port, len(data))
+    return header + data
+```
+
+Unwrapping slices it apart. The header is the first 6 bytes, and the data is everything after:
+
+```python
+def transport_unwrap(segment):
+    src_port, dst_port, length = struct.unpack("!HHH", segment[:6])
+    data = segment[6:]
+    return src_port, dst_port, data
+```
+
+## Your task
+
+Write three short functions. The transport and data link layers are done for you, so you only write the layer between them, then connect all three.
+
+**Step 1: `network_wrap(segment, src_ip, dst_ip)`** returns a packet:
 
 ```
 | src IP (4) | dst IP (4) | payload length (2) | segment ... |
 ```
 
-- `network_wrap(segment, src_ip, dst_ip)`: IPs are strings like `"10.0.0.1"`.
-- `network_unwrap(packet)` returns `(src_ip, dst_ip, segment)`.
+IPs arrive as text, like `"10.0.0.1"`. The helper `ip_to_bytes` turns one into its 4 bytes. The payload length is the length of `segment`.
 
-### Data link layer: the frame
+**Step 2: `network_unwrap(packet)`** does the reverse and returns `(src_ip, dst_ip, segment)`. The helper `bytes_to_ip` turns 4 bytes back into text.
+
+**Step 3: `send(data, src, dst)`** takes the data all the way down: transport, then network, then link. It returns the finished frame. `src` and `dst` are dictionaries, so `src["port"]`, `src["ip"]`, and `src["mac"]` hold the addresses.
+
+The data link layer then builds this frame for you:
 
 ```
 | dst MAC (6) | src MAC (6) | payload length (2) | packet ... | FCS (4) |
 ```
 
-Real Ethernet puts the *destination* first, so a switch can start deciding where to send a frame before the rest arrives. The FCS is `zlib.crc32` of everything before it (header and payload), the same CRC-32 algorithm Ethernet uses.
+Real Ethernet puts the *destination* first, so a switch can start deciding where to send a frame before the rest arrives.
 
-- `link_wrap(packet, src_mac, dst_mac)`: MACs are strings like `"aa:bb:cc:00:11:22"`.
-- `link_unwrap(frame)` returns `(src_mac, dst_mac, packet)`.
+Do one step at a time. **Run tests** runs a test for each step, so you can check step 1 before you start step 2. Use **Run** to print your results: uncomment the lines at the bottom of the file as you go.
 
-### The physical layer, and the whole trip
-
-- `to_bits(frame)` returns the frame as a string of `"0"` and `"1"`, 8 per byte, most significant bit first: `b"\x05"` becomes `"00000101"`.
-- `from_bits(bits)` reverses it.
-- `send(data, src, dst)` runs the whole stack down: transport, network, link, then bits. `src` and `dst` are dictionaries like `{"mac": "aa:bb:cc:00:11:22", "ip": "10.0.0.1", "port": 5000}`.
-- `receive(bits)` runs it back up and returns a dictionary with the keys `data`, `src`, and `dst`, where `src` and `dst` have the same shape as above.
-
-### When something's wrong
-
-Every `unwrap` (and `from_bits`) must raise `ValueError` instead of returning garbage when:
-
-- the input is shorter than the header (and trailer, for frames),
-- the length field doesn't match how many bytes actually follow, or
-- for frames, the FCS doesn't match: a bit was flipped in transit.
-
-The starter file has helpers for converting IP and MAC addresses to and from bytes, so you can focus on the layering. Use **Run** to try things out, and **Submit** to run the tests.
+Want more? An optional challenge at the end of this chapter has you build the data link layer and catch damaged frames.

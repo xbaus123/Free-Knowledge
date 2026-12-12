@@ -1,8 +1,10 @@
-"""Encapsulation: build a tiny network stack, one layer at a time.
+"""Encapsulation: send data down a tiny network stack, and bring it back up.
 
-Going down, each layer wraps what it gets in its own header (the data
-link layer adds a trailer too). Coming up, each layer checks and strips
-its own header and hands the rest to the layer above.
+Going down, each layer puts its own header in front of what it gets.
+Coming up, each layer removes its own header and hands up the rest.
+
+You write three functions: network_wrap, network_unwrap, and send.
+Look for "YOUR TURN". Everything else is already done.
 """
 
 import struct
@@ -32,93 +34,96 @@ def bytes_to_mac(raw):
     return ":".join(f"{b:02x}" for b in raw)
 
 
-# --- Layer 4: transport ------------------------------------------------------
+# --- Transport layer (already done: use it as your example) -------------------
 # | src port (2) | dst port (2) | data length (2) | data ... |
 
 
 def transport_wrap(data, src_port, dst_port):
     """Return the segment: the transport header followed by data."""
-    raise NotImplementedError
+    header = struct.pack("!HHH", src_port, dst_port, len(data))
+    return header + data
 
 
 def transport_unwrap(segment):
-    """Return (src_port, dst_port, data). Raise ValueError if malformed."""
-    raise NotImplementedError
+    """Return (src_port, dst_port, data)."""
+    src_port, dst_port, length = struct.unpack("!HHH", segment[:6])
+    data = segment[6:]
+    return src_port, dst_port, data
 
 
-# --- Layer 3: network --------------------------------------------------------
+# --- Network layer (YOUR TURN) ---------------------------------------------
 # | src IP (4) | dst IP (4) | payload length (2) | segment ... |
+#   bytes 0-3    bytes 4-7    bytes 8-9            bytes 10 onward
 
 
 def network_wrap(segment, src_ip, dst_ip):
     """Return the packet: the network header followed by the segment."""
+    # YOUR TURN, step 1. Join four pieces with +, in the order shown above:
+    # source IP, destination IP, the segment's length, then the segment.
+    # ip_to_bytes(src_ip) gives 4 bytes; struct.pack("!H", number) gives 2.
     raise NotImplementedError
 
 
 def network_unwrap(packet):
-    """Return (src_ip, dst_ip, segment). Raise ValueError if malformed."""
+    """Return (src_ip, dst_ip, segment), with the IPs as text."""
+    # YOUR TURN, step 2. Slice the packet at the positions shown above.
+    # bytes_to_ip turns 4 bytes back into text like "10.0.0.1".
     raise NotImplementedError
 
 
-# --- Layer 2: data link ------------------------------------------------------
+# --- Data link layer (already done) -------------------------------------------
 # | dst MAC (6) | src MAC (6) | payload length (2) | packet ... | FCS (4) |
-# FCS = zlib.crc32(header + packet), as a 4-byte number.
 
 
 def link_wrap(packet, src_mac, dst_mac):
     """Return the frame: header, packet, then the FCS trailer."""
-    raise NotImplementedError
+    header = mac_to_bytes(dst_mac) + mac_to_bytes(src_mac) + struct.pack("!H", len(packet))
+    fcs = struct.pack("!I", zlib.crc32(header + packet))
+    return header + packet + fcs
 
 
 def link_unwrap(frame):
-    """Return (src_mac, dst_mac, packet).
-
-    Raise ValueError if the frame is too short, its length field is wrong,
-    or its FCS doesn't match.
-    """
-    raise NotImplementedError
-
-
-# --- Layer 1: physical -------------------------------------------------------
+    """Return (src_mac, dst_mac, packet). Raise ValueError if the frame was damaged."""
+    fcs = struct.pack("!I", zlib.crc32(frame[:-4]))
+    if fcs != frame[-4:]:
+        raise ValueError("FCS mismatch: the frame was corrupted")
+    return bytes_to_mac(frame[6:12]), bytes_to_mac(frame[:6]), frame[14:-4]
 
 
-def to_bits(frame):
-    """b'\\x05' -> '00000101': 8 bits per byte, most significant first."""
-    raise NotImplementedError
-
-
-def from_bits(bits):
-    """'00000101' -> b'\\x05'. Raise ValueError if it isn't whole bytes of 0s and 1s."""
-    raise NotImplementedError
-
-
-# --- The whole stack ---------------------------------------------------------
+# --- The whole trip -----------------------------------------------------------
 
 
 def send(data, src, dst):
-    """Encapsulate data all the way down to bits.
+    """Wrap data in all three layers and return the frame.
 
-    src and dst look like {"mac": "aa:bb:cc:00:11:22", "ip": "10.0.0.1", "port": 5000}.
+    src and dst look like {"mac": "aa:aa:aa:00:00:01", "ip": "10.0.0.1", "port": 5000}.
     """
+    # YOUR TURN, step 3. Call transport_wrap, then network_wrap, then link_wrap.
+    # Each one wraps what the one before it returned.
     raise NotImplementedError
 
 
-def receive(bits):
-    """De-encapsulate bits all the way up.
-
-    Return {"data": ..., "src": {"mac", "ip", "port"}, "dst": {"mac", "ip", "port"}}.
-    """
-    raise NotImplementedError
+def receive(frame):
+    """Already done: the same trip in reverse, outermost layer first."""
+    src_mac, dst_mac, packet = link_unwrap(frame)
+    src_ip, dst_ip, segment = network_unwrap(packet)
+    src_port, dst_port, data = transport_unwrap(segment)
+    return {
+        "data": data,
+        "src": {"mac": src_mac, "ip": src_ip, "port": src_port},
+        "dst": {"mac": dst_mac, "ip": dst_ip, "port": dst_port},
+    }
 
 
 if __name__ == "__main__":
     alice = {"mac": "aa:aa:aa:00:00:01", "ip": "10.0.0.1", "port": 5000}
     bob = {"mac": "bb:bb:bb:00:00:02", "ip": "10.0.0.2", "port": 80}
+
     segment = transport_wrap(b"hello", alice["port"], bob["port"])
-    print("segment:", segment.hex(" "))
-    packet = network_wrap(segment, alice["ip"], bob["ip"])
-    print("packet: ", packet.hex(" "))
-    frame = link_wrap(packet, alice["mac"], bob["mac"])
-    print("frame:  ", frame.hex(" "))
-    print("bits:   ", to_bits(frame)[:64], "...")
-    print("received:", receive(send(b"hello", alice, bob)))
+    print("segment: ", segment.hex(" "))
+
+    # Uncomment these as you finish each step.
+    # packet = network_wrap(segment, alice["ip"], bob["ip"])
+    # print("packet:  ", packet.hex(" "))
+    # print("unwrapped:", network_unwrap(packet))
+    # print("received:", receive(send(b"hello", alice, bob)))
