@@ -35,6 +35,9 @@
 // "save_progress": true, answers are saved as the learner picks them, so
 // leaving the quiz part-way through doesn't lose them.
 //
+// Any lesson may set "optional": true in config.json. Learners can open and
+// complete it like any other, but it doesn't count toward finishing the course.
+//
 // Any lesson may enable optional capabilities in config.json:
 //
 //	"capabilities": {"scratchpad": true, "multi_file": true, "telemetry": true,
@@ -110,7 +113,9 @@ type courseFile struct {
 }
 
 type lessonConfig struct {
-	Title    string `json:"title"`
+	Title string `json:"title"`
+	// Optional lessons don't count toward finishing the course.
+	Optional bool   `json:"optional"`
 	Language string `json:"language"`
 	// Languages lists every language a code lesson uses, primary first;
 	// each has its own solution_test.<ext>. Lessons with more than one
@@ -330,7 +335,9 @@ type LessonSummary struct {
 	// Languages are all of a code lesson's languages, primary first.
 	Languages []string `json:"languages,omitempty"`
 	Kind      string   `json:"kind"`
-	Problems  []string `json:"problems,omitempty"`
+	// Optional: the lesson doesn't count toward finishing the course.
+	Optional bool     `json:"optional,omitempty"`
+	Problems []string `json:"problems,omitempty"`
 }
 
 // Lesson is everything the UI needs to show a lesson. Test and reference
@@ -491,7 +498,7 @@ func loadLesson(c *Course, id string) (*Lesson, error) {
 			l.Title, l.TimeoutMs, l.MaxLatencyMs, l.Questions = cfg.Title, cfg.TimeoutMs, cfg.MaxLatencyMs, cfg.Questions
 			l.Capabilities, l.MaxBudget, l.Simulation = cfg.Capabilities, cfg.MaxBudget, cfg.Simulation
 			l.ImmediateFeedback, l.SaveProgress = cfg.ImmediateFeedback, cfg.SaveProgress
-			l.Docker = cfg.Docker
+			l.Docker, l.Optional = cfg.Docker, cfg.Optional
 			if len(l.Questions) == 0 && len(cfg.Options) > 0 {
 				l.Questions = []QuizQuestion{{Options: cfg.Options}}
 			}

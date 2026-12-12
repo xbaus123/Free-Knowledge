@@ -511,3 +511,35 @@ func TestAddingALanguageToALesson(t *testing.T) {
 		t.Error("unknown language template should fail")
 	}
 }
+
+func TestOptionalLessons(t *testing.T) {
+	s := newStudio(t)
+	id := must(s.CreateCourse(CourseMeta{Title: "Optional"}))
+	a := must(s.CreateLesson(id, "Core", course.KindArticle, ""))
+	b := must(s.CreateLesson(id, "Challenge", course.KindArticle, ""))
+
+	src := must(s.Lesson(id, b))
+	if src.Optional {
+		t.Error("new lessons should count toward the course")
+	}
+	src.Optional = true
+	if err := s.SaveLesson(id, src); err != nil {
+		t.Fatal(err)
+	}
+	if !must(s.Lesson(id, b)).Optional {
+		t.Error("optional was lost on reload")
+	}
+	c := must(s.Courses.Course(id))
+	if c.Lessons[0].ID != a || c.Lessons[0].Optional || !c.Lessons[1].Optional {
+		t.Fatalf("course list: %+v", c.Lessons)
+	}
+
+	// Turning it off removes it from config.json.
+	src.Optional = false
+	if err := s.SaveLesson(id, src); err != nil {
+		t.Fatal(err)
+	}
+	if b := must(os.ReadFile(filepath.Join(s.Root, id, b, "config.json"))); strings.Contains(string(b), "optional") {
+		t.Errorf("config.json still mentions optional: %s", b)
+	}
+}

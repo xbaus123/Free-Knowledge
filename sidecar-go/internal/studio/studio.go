@@ -73,6 +73,7 @@ type LessonSource struct {
 	// the lesson is created and can't change afterwards.
 	Type         string `json:"type"`
 	Title        string `json:"title"`
+	Optional     bool   `json:"optional,omitempty"` // doesn't count toward finishing the course
 	Language     string `json:"language,omitempty"`
 	TimeoutMs    int    `json:"timeoutMs,omitempty"`
 	MaxLatencyMs int    `json:"maxLatencyMs,omitempty"`
@@ -337,7 +338,7 @@ func (s *Studio) Lesson(courseID, lessonID string) (LessonSource, error) {
 	}
 	src := LessonSource{ID: l.ID, Type: l.Kind, Title: l.Title, Language: l.Language, TimeoutMs: l.TimeoutMs,
 		MaxLatencyMs: l.MaxLatencyMs, MaxBudget: l.MaxBudget, Simulation: l.Simulation, Markdown: l.Markdown, Starter: l.Starter, Capabilities: l.Capabilities,
-		ImmediateFeedback: l.ImmediateFeedback, SaveProgress: l.SaveProgress}
+		ImmediateFeedback: l.ImmediateFeedback, SaveProgress: l.SaveProgress, Optional: l.Optional}
 	switch l.Kind {
 	case course.KindCode:
 		src.Languages = l.Languages
@@ -647,6 +648,7 @@ func validateQuestions(qs []QuestionSource) error {
 type lessonConfig struct {
 	Type              string                `json:"type,omitempty"`
 	Title             string                `json:"title"`
+	Optional          bool                  `json:"optional,omitempty"`
 	Language          string                `json:"language,omitempty"`
 	TimeoutMs         int                   `json:"timeoutMs,omitempty"`
 	MaxLatencyMs      int                   `json:"maxLatencyMs,omitempty"`
@@ -662,7 +664,7 @@ type lessonConfig struct {
 
 func (s *Studio) writeLesson(courseDir, kind string, src LessonSource, oldLanguage string) error {
 	dir := filepath.Join(courseDir, src.ID)
-	cfg := lessonConfig{Title: src.Title}
+	cfg := lessonConfig{Title: src.Title, Optional: src.Optional}
 	files := map[string][]byte{"lesson.md": []byte(src.Markdown)}
 
 	caps := src.Capabilities

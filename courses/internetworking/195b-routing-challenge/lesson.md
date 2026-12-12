@@ -1,4 +1,4 @@
-# Optional Challenge: Dijkstra and BGP Hijacks
+# Challenge: Dijkstra and BGP Hijacks
 
 *Chapter 6 · Routing.*
 

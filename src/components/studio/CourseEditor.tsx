@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as engine from "../../lib/engine";
+import { lessonNumbers } from "../../lib/lessons";
 import * as studio from "../../lib/studio";
 import { CodeEditor, type MonacoEditor } from "../CodeEditor";
 import { SystemCanvas } from "../design/SystemCanvas";
@@ -310,6 +311,7 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
     }
   }, []);
   const ext = extension(draft?.language);
+  const numbers = lessonNumbers(course?.lessons ?? []);
   const caps: engine.Capabilities = draft?.capabilities ?? { scratchpad: false, multi_file: false, telemetry: false };
   const isDocker = draft?.type === "docker";
   const dockerMode = draft?.docker?.mode;
@@ -512,7 +514,7 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                         c ? (c.ok ? (c.warning ? "text-amber-400" : "text-emerald-400") : "text-red-400") : l.problems?.length ? "text-amber-400" : "text-zinc-600"
                       }`}
                     >
-                      {c ? (c.ok ? (c.warning ? "!" : "✓") : "✗") : l.problems?.length ? "!" : i + 1}
+                      {c ? (c.ok ? (c.warning ? "!" : "✓") : "✗") : l.problems?.length ? "!" : (numbers[i] ?? "+")}
                     </span>
                     <span className="truncate">{l.title}</span>
                   </button>
@@ -699,6 +701,18 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                     Save progress
                   </label>
                 )}
+                <label
+                  className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm text-zinc-300"
+                  title="For extra challenges: learners see an Optional label, and can finish the course without this lesson"
+                >
+                  <input
+                    type="checkbox"
+                    checked={!!draft.optional}
+                    onChange={(e) => update({ optional: e.target.checked || undefined })}
+                    className="accent-indigo-500"
+                  />
+                  Optional
+                </label>
                 <div className="ml-auto flex items-center gap-2 text-sm">
                   <span className="text-xs text-zinc-500">{dirty ? "Unsaved changes" : "Saved"}</span>
                   <button onClick={deleteCurrent} disabled={!!busy} className="rounded px-2 py-1.5 text-xs text-zinc-500 hover:bg-zinc-800 hover:text-red-400">

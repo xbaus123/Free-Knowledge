@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import * as engine from "../lib/engine";
 import { setRemoteMediaAllowed, useRemoteMediaAllowed } from "../lib/media";
+import { courseProgress, lessonLabel, lessonNumbers, optionalNote } from "../lib/lessons";
 import { importWithPrompts } from "../lib/studio";
 import { BookmarkIcon } from "./BookmarkIcon";
 
@@ -59,13 +60,13 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
   const bookmarkFor = (c: engine.Course) => {
     const b = c.bookmarks ? progress?.bookmarks?.[c.id] : undefined;
     const index = b ? c.lessons.findIndex((l) => l.id === b.lessonId) : -1;
-    return b && index >= 0 ? { ...b, index, lesson: c.lessons[index] } : undefined;
+    return b && index >= 0 ? { ...b, label: lessonLabel(c.lessons[index], lessonNumbers(c.lessons)[index]) } : undefined;
   };
 
   const openCourse = (c: engine.Course) => {
     const b = bookmarkFor(c);
     if (b) return onOpen(c.id, b.lessonId, b.scroll);
-    const target = c.lessons.find((l) => !done(c.id, l.id)) ?? c.lessons[0];
+    const target = c.lessons.find((l) => !l.optional && !done(c.id, l.id)) ?? c.lessons[0];
     if (target) onOpen(c.id, target.id);
   };
 
@@ -134,8 +135,9 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           {courses?.map((c) => {
-            const completed = c.lessons.filter((l) => done(c.id, l.id)).length;
-            const pct = c.lessons.length ? Math.round((completed / c.lessons.length) * 100) : 0;
+            const count = courseProgress(c.lessons, (id) => done(c.id, id));
+            const pct = count.total ? Math.round((count.done / count.total) * 100) : 0;
+            const numbers = lessonNumbers(c.lessons);
             const isExpanded = expanded.has(c.id);
             const shown = isExpanded ? c.lessons : c.lessons.slice(0, PREVIEW_LESSONS);
             const bookmark = bookmarkFor(c);
@@ -171,9 +173,10 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
                         className="flex w-full items-center gap-2 rounded px-1.5 py-0.5 text-left text-zinc-300 hover:bg-zinc-800"
                       >
                         <span className={`w-5 shrink-0 text-center ${done(c.id, l.id) ? "text-emerald-400" : "text-zinc-600"}`}>
-                          {done(c.id, l.id) ? "✓" : i + 1}
+                          {done(c.id, l.id) ? "✓" : (numbers[i] ?? "+")}
                         </span>
                         <span className="truncate">{l.title}</span>
+                        {l.optional && <span className="shrink-0 rounded bg-zinc-800 px-1.5 text-[10px] text-zinc-400">Optional</span>}
                         {bookmark?.lessonId === l.id && (
                           <span className="ml-auto shrink-0 text-amber-300" title="Bookmarked">
                             <BookmarkIcon filled />
@@ -192,12 +195,12 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
                   {bookmark && (
                     <button
                       onClick={() => onOpen(c.id, bookmark.lessonId, bookmark.scroll)}
-                      title={`Open your bookmark: ${bookmark.index + 1}. ${bookmark.lesson.title}`}
+                      title={`Open your bookmark: ${bookmark.label}`}
                       className="ml-auto flex min-w-0 items-center gap-1.5 rounded px-1.5 text-xs text-amber-300 hover:text-amber-200"
                     >
                       <BookmarkIcon filled className="h-3 w-3 shrink-0" />
                       <span className="truncate">
-                        Bookmark: {bookmark.index + 1}. {bookmark.lesson.title}
+                        Bookmark: {bookmark.label}
                       </span>
                     </button>
                   )}
@@ -206,15 +209,15 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-800">
                     <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
                   </div>
-                  <span className="w-20 text-right text-xs text-zinc-500">
-                    {completed}/{c.lessons.length} done
+                  <span className="w-20 text-right text-xs text-zinc-500" title={optionalNote(count)}>
+                    {count.done}/{count.total} done
                   </span>
                   <button
                     onClick={() => openCourse(c)}
                     disabled={c.lessons.length === 0}
                     className="rounded bg-indigo-600 px-3 py-1 text-sm font-medium hover:bg-indigo-500 disabled:opacity-40"
                   >
-                    {bookmark || (completed > 0 && completed < c.lessons.length) ? "Continue" : completed === 0 ? "Start" : "Review"}
+                    {bookmark || (count.done > 0 && count.done < count.total) ? "Continue" : count.done === 0 ? "Start" : "Review"}
                   </button>
                 </div>
               </div>

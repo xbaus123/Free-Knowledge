@@ -61,6 +61,8 @@ export interface LessonSource {
   /** Chosen when the lesson is created; can't change. */
   type: LessonType;
   title: string;
+  /** Doesn't count toward finishing the course. */
+  optional?: boolean;
   language?: string;
   timeoutMs?: number;
   /** System design: p99 latency target. */

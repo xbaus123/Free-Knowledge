@@ -1,4 +1,4 @@
-# Optional Challenge: A Stack That Catches Errors
+# Challenge: A Stack That Catches Errors
 
 *Chapter 1 · Intro to Networks.*
 

@@ -1,5 +1,6 @@
 {
-  "title": "Optional Challenge: Why Largest First?",
+  "optional": true,
+  "title": "Challenge: Why Largest First?",
   "language": "python",
   "timeoutMs": 10000,
   "capabilities": { "scratchpad": true }

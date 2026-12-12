@@ -1,5 +1,6 @@
 {
-  "title": "Optional Challenge: A Stack That Catches Errors",
+  "optional": true,
+  "title": "Challenge: A Stack That Catches Errors",
   "language": "python",
   "timeoutMs": 10000,
   "capabilities": { "scratchpad": true }

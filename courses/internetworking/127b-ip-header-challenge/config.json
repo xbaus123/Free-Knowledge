@@ -1,5 +1,6 @@
 {
-  "title": "Optional Challenge: Build a Ping",
+  "optional": true,
+  "title": "Challenge: Build a Ping",
   "language": "python",
   "timeoutMs": 10000,
   "capabilities": { "scratchpad": true }

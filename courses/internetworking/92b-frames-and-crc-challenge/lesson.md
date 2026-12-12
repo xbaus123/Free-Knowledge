@@ -1,4 +1,4 @@
-# Optional Challenge: Ethernet Frames, Both Ways
+# Challenge: Ethernet Frames, Both Ways
 
 *Chapter 3 · The Data Link Layer.*
 

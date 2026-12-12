@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import * as engine from "../lib/engine";
+import { courseProgress, lessonLabel, lessonNumbers, optionalNote } from "../lib/lessons";
 import { fileNameProblem, MAX_ADDED_FILES } from "../lib/files";
 import { languageForPath } from "../lib/monaco";
 import { classifyGrade, LessonTelemetry, telemetryAllowed } from "../lib/telemetry";
@@ -621,7 +622,8 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
   const index = lessons.findIndex((l) => l.id === lessonId);
   const prev = index > 0 ? lessons[index - 1] : undefined;
   const next = index >= 0 && index < lessons.length - 1 ? lessons[index + 1] : undefined;
-  const completedCount = lessons.filter((l) => progress[l.id]?.completed).length;
+  const count = courseProgress(lessons, (id) => !!progress[id]?.completed);
+  const numbers = lessonNumbers(lessons);
 
   const completed = !!progress[lessonId]?.completed;
 
@@ -659,6 +661,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
       <div ref={lessonTextRef} className="min-h-0 flex-1 overflow-auto px-6 py-5">
         {lesson ? (
           <>
+            {lesson.optional && <OptionalBadge />}
             {progress[lesson.id]?.completed && (
               <p className="mb-3 inline-block rounded bg-emerald-950 px-2 py-0.5 text-xs text-emerald-300">✓ Completed</p>
             )}
@@ -697,13 +700,13 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
           {lessons.map((l, i) => (
             <option key={l.id} value={l.id}>
               {progress[l.id]?.completed ? "✓ " : ""}
-              {i + 1}. {l.title}
+              {lessonLabel(l, numbers[i])}
               {course?.bookmarks && bookmark?.lessonId === l.id ? " (bookmarked)" : ""}
             </option>
           ))}
         </select>
-        <span className="text-xs text-zinc-500">
-          {completedCount}/{lessons.length} done
+        <span className="shrink-0 text-xs text-zinc-500" title={optionalNote(count)}>
+          {count.done}/{count.total} done
         </span>
         <div className="ml-auto flex items-center gap-1">
           {course?.bookmarks && (
@@ -714,7 +717,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                   title={`Go to your bookmark: ${lessons[bookmarkIndex].title}`}
                   className="rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
                 >
-                  Go to bookmark ({bookmarkIndex + 1})
+                  Go to bookmark{numbers[bookmarkIndex] ? ` (${numbers[bookmarkIndex]})` : ""}
                 </button>
               )}
               <button
@@ -783,6 +786,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
           <FindBar target={lessonTextRef} contentKey={lesson.markdown} enabled={!scratchpadOpen} />
           <div ref={lessonTextRef} className="min-h-0 flex-1 overflow-auto">
             <article className="mx-auto max-w-3xl px-8 py-10">
+              {lesson.optional && <OptionalBadge />}
               <Markdown media={{ courseId, lessonId: lesson.id }}>{lesson.markdown}</Markdown>
               <div className="mt-10 flex items-center justify-between gap-4 border-t border-zinc-800 pt-6">
                 {completed ? (
@@ -1208,6 +1212,14 @@ function extension(language?: string) {
 function SaveIndicator({ state }: { state: SaveState }) {
   const label = { saved: "Saved", unsaved: "Editing…", saving: "Saving…", error: "Couldn't save" }[state];
   return <span className={`text-xs ${state === "error" ? "text-red-400" : "text-zinc-500"}`}>{label}</span>;
+}
+
+function OptionalBadge() {
+  return (
+    <p className="mr-2 mb-3 inline-block rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300" title="You can finish the course without this lesson">
+      Optional
+    </p>
+  );
 }
 
 function NavButton({ disabled, onClick, children }: { disabled: boolean; onClick: () => void; children: React.ReactNode }) {

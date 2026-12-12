@@ -1,4 +1,4 @@
-# Optional Challenge: Build a Ping
+# Challenge: Build a Ping
 
 *Chapter 4 · The Network Layer.*
 

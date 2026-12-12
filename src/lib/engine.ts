@@ -47,6 +47,8 @@ export interface LessonSummary {
   title: string;
   language: string;
   kind: string;
+  /** Doesn't count toward finishing the course. */
+  optional?: boolean;
   problems?: string[];
 }
 

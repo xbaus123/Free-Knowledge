@@ -1,4 +1,4 @@
-# Optional Challenge: Why Largest First?
+# Challenge: Why Largest First?
 
 *Chapter 5 · Subnetting in Practice.*
 

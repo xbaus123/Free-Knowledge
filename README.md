@@ -89,6 +89,10 @@ A full-stack lesson can mix languages, for example a Python backend and a JavaSc
 
 Give each language its own tests (`solution_test.py`, `solution_test.js`). The grader runs each language's tests in turn against the same files, and shows every test labeled with its language. The lesson passes when all of them do. In Creator Studio, use **+ Add language** in a code lesson's header: it adds a working starter file and example tests for that language, and a Tests tab for each one. Files of other kinds (HTML, CSS, SQL, YAML, …) can sit in the file tree too, with syntax highlighting.
 
+### Optional lessons
+
+Set `"optional": true` in a lesson's `config.json` (or tick **Optional** in Creator Studio) for extra challenges. Learners see an **Optional** label and can open the lesson like any other, but it isn't numbered, and they can finish the course without it.
+
 ### Lesson capabilities
 
 Any lesson can turn on optional features in `config.json` (or with the toggles in Creator Studio):
