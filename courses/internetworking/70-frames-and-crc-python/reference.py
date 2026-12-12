@@ -1,78 +1,72 @@
-"""Error detection and Ethernet frames: parity, CRC by hand, and a real FCS."""
+"""Error detection: a parity bit, a CRC by hand, and a real Ethernet frame.
+"""
 
 import zlib
 
 ETHERTYPE_IPV4 = 0x0800
 ETHERTYPE_ARP = 0x0806
-ETHERTYPE_IPV6 = 0x86DD
 
 
-def _check_bits(bits):
-    if not isinstance(bits, str) or any(b not in "01" for b in bits):
-        raise ValueError(f"not a bit string: {bits!r}")
+# --- Helpers (already done) -------------------------------------------------
+
+
+def xor(a, b):
+    """XOR two bits: '0' if they're the same, '1' if they differ."""
+    return "0" if a == b else "1"
+
+
+def mac_to_bytes(mac):
+    """'3c:bd:c5:40:77:61' -> 6 bytes"""
+    return bytes.fromhex(mac.replace(":", ""))
+
+
+def pad(payload):
+    """Add zero bytes until the payload is at least 46 bytes, Ethernet's minimum."""
+    return payload.ljust(46, b"\x00")
+
+
+def fcs(body):
+    """The 4-byte Frame Check Sequence: a CRC-32, sent low byte first."""
+    return zlib.crc32(body).to_bytes(4, "little")
+
+
+def frame_ok(frame):
+    """What a NIC does: recompute the FCS and compare it to the one that arrived."""
+    return fcs(frame[:-4]) == frame[-4:]
+
+
+# --- Step 1: parity -----------------------------------------------------------
 
 
 def parity_bit(bits):
-    _check_bits(bits)
+    """The even parity bit, "0" or "1", for a string like "1110000"."""
     return "1" if bits.count("1") % 2 else "0"
+
+# --- Steps 2 and 3: CRC -------------------------------------------------------
 
 
 def crc_remainder(data, generator):
-    _check_bits(data)
-    _check_bits(generator)
-    if len(generator) < 2 or generator[0] != "1":
-        raise ValueError("generator must be at least 2 bits and start with 1")
+    """The CRC bits for data: crc_remainder("101110", "1001") == "011"."""
     r = len(generator) - 1
-    bits = [int(b) for b in data + "0" * r]
-    g = [int(b) for b in generator]
+    bits = list(data + "0" * r)  # append r zeros, as a list so you can change it
+
     for i in range(len(data)):
-        if bits[i]:
-            for j in range(len(g)):
-                bits[i + j] ^= g[j]
-    return "".join(str(b) for b in bits[-r:])
+        if bits[i] == "1":
+            for j in range(len(generator)):
+                bits[i + j] = xor(bits[i + j], generator[j])
 
-
-def crc_encode(data, generator):
-    return data + crc_remainder(data, generator)
+    return "".join(bits[-r:])  # the last r bits are the remainder
 
 
 def crc_check(codeword, generator):
-    _check_bits(codeword)
-    r = len(generator) - 1
-    if len(codeword) <= r:
-        return False
-    return crc_remainder(codeword, generator) == "0" * r
+    """True if codeword (data followed by its CRC bits) arrived undamaged."""
+    return "1" not in crc_remainder(codeword, generator)
 
-
-def _mac_bytes(mac):
-    raw = bytes.fromhex(mac.replace(":", ""))
-    if len(raw) != 6:
-        raise ValueError(f"not a MAC address: {mac!r}")
-    return raw
-
-
-def _mac_text(raw):
-    return ":".join(f"{b:02x}" for b in raw)
+# --- Step 4: a real Ethernet frame ----------------------------------------------
+# | dst MAC (6) | src MAC (6) | EtherType (2) | payload (46-1500) | FCS (4) |
 
 
 def build_frame(dst, src, ethertype, payload):
-    if len(payload) > 1500:
-        raise ValueError("payload is larger than the 1500-byte MTU")
-    payload = payload + bytes(max(0, 46 - len(payload)))
-    body = _mac_bytes(dst) + _mac_bytes(src) + ethertype.to_bytes(2, "big") + payload
-    return body + zlib.crc32(body).to_bytes(4, "little")
-
-
-def parse_frame(frame):
-    if len(frame) < 64:
-        raise ValueError("runt: shorter than 64 bytes")
-    if len(frame) > 1518:
-        raise ValueError("larger than 1518 bytes")
-    body, fcs = frame[:-4], frame[-4:]
-    return {
-        "dst": _mac_text(frame[0:6]),
-        "src": _mac_text(frame[6:12]),
-        "ethertype": int.from_bytes(frame[12:14], "big"),
-        "payload": frame[14:-4],
-        "fcs_ok": zlib.crc32(body).to_bytes(4, "little") == fcs,
-    }
+    """Return an Ethernet II frame as bytes."""
+    body = mac_to_bytes(dst) + mac_to_bytes(src) + ethertype.to_bytes(2, "big") + pad(payload)
+    return body + fcs(body)

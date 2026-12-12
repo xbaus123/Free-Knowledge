@@ -2,40 +2,61 @@
 
 *Chapter 3 · The Data Link Layer.*
 
-Time to build the error detection a NIC does in hardware. Part 1 works on bit strings, like the examples you did by hand. Part 2 builds and checks real Ethernet II frames, byte for byte.
+Every frame your computer receives is checked for damage before anything else looks at it. In this exercise you'll write that check, first on short strings of bits like the ones you worked out by hand, then on a real Ethernet frame.
 
-## Part 1: parity and CRC
+There are four steps, and each one is only a few lines. Helpers for the fiddly parts are at the top of the file.
 
-Bit strings are Python strings of `'0'` and `'1'`, such as `"101110"`. XOR of two bits is `int(a) ^ int(b)`.
+## Step 1: a parity bit
 
-The CRC is long division where every subtraction is XOR:
+`parity_bit(bits)` takes a string like `"1110000"` and returns the even parity bit: `"1"` if the number of 1s is odd, otherwise `"0"`.
 
-1. Append r zeros to the data, where r = `len(generator) - 1`.
-2. Walk along the bits from the left. Wherever the current bit is 1, XOR the generator into the bits starting there. (Where it's 0, do nothing.)
-3. Stop after the last data bit. The final r bits are the remainder **R**.
+## Step 2: the CRC remainder
 
-`crc_remainder("101110", "1001")` should give `"011"`, the reading's worked example.
+This is the long division from the CRC reading, where every subtraction is an XOR. The recipe:
 
-## Part 2: Ethernet II frames
+1. Append r zeros to the data, where r is one less than the length of the generator.
+2. Go along the data bits from the left. Where the current bit is `1`, XOR the generator into the bits starting there. Where it's `0`, do nothing.
+3. The last r bits are the remainder.
+
+Here's the reading's example, data `101110` and generator `1001`, one position at a time:
+
+| i | `bits[i]` | What you do | `bits` afterwards |
+|---|---|---|---|
+| | | start, with 3 zeros added | `101110000` |
+| 0 | 1 | XOR `1001` in at position 0 | `001010000` |
+| 1 | 0 | nothing | `001010000` |
+| 2 | 1 | XOR `1001` in at position 2 | `000011000` |
+| 3 | 0 | nothing | `000011000` |
+| 4 | 1 | XOR `1001` in at position 4 | `000001010` |
+| 5 | 1 | XOR `1001` in at position 5 | `000000011` |
+
+The last 3 bits are `011`, the answer from the reading.
+
+In `crc_remainder(data, generator)`, parts 1 and 3 are done for you. You write part 2, the inside of the loop. Use the helper `xor("1", "0")`, which returns `"1"`.
+
+**Stuck?** Put `print(i, "".join(bits))` at the end of your loop, click **Run**, and compare with the table. The first line that differs is where to look.
+
+## Step 3: check a codeword
+
+The sender transmits the data followed by its CRC bits. The receiver divides the whole thing by the same generator, and if nothing was damaged, the remainder is all zeros.
+
+`crc_check(codeword, generator)` returns `True` if the remainder is all zeros, and `False` if it isn't. You already have the function that does the hard part.
+
+## Step 4: a real Ethernet frame
 
 ```
- │ dst 6 │ src 6 │ type 2 │ payload 46–1500 │ FCS 4 │
+| dst MAC (6) | src MAC (6) | EtherType (2) | payload (46-1500) | FCS (4) |
 ```
 
-- MAC addresses arrive as text like `"3c:bd:c5:40:77:61"`: `bytes.fromhex(mac.replace(":", ""))` turns one into its 6 bytes.
-- The EtherType is a 2-byte, big-endian number: `ethertype.to_bytes(2, "big")`.
-- Pad the payload to 46 bytes with zero bytes: `bytes(n)` is n zero bytes.
-- Ethernet's FCS is the standard CRC-32, which Python's `zlib.crc32` computes. It goes on the wire low byte first: `zlib.crc32(body).to_bytes(4, "little")`.
+`build_frame(dst, src, ethertype, payload)` joins these pieces in order, like the packet you built in chapter 1. The helpers do the conversions:
 
-## Your task
+- `mac_to_bytes(mac)` turns a MAC address into 6 bytes.
+- `ethertype.to_bytes(2, "big")` turns the EtherType number into 2 bytes.
+- `pad(payload)` fills a short payload up to 46 bytes.
+- `fcs(body)` computes the FCS of everything before it. It's the same idea as step 2, with a 33-bit generator, so it uses Python's fast built-in `zlib.crc32`.
 
-Implement these functions in the editor:
+Once it works, uncomment the last lines of the file and click **Run**. They damage one byte of your frame, and the check catches it.
 
-- `parity_bit(bits)`: the even parity bit, `"0"` or `"1"`. Raise `ValueError` if `bits` has anything other than 0s and 1s.
-- `crc_remainder(data, generator)`: the r CRC bits as a string, keeping leading zeros. Raise `ValueError` for a non-bit string, or a generator shorter than 2 bits or not starting with `1`.
-- `crc_encode(data, generator)`: data followed by its CRC bits.
-- `crc_check(codeword, generator)`: `True` if the codeword's remainder is all zeros.
-- `build_frame(dst, src, ethertype, payload)`: the frame as `bytes`, padded, with its FCS. Raise `ValueError` if the payload is over 1500 bytes.
-- `parse_frame(frame)`: a dictionary with `"dst"`, `"src"` (as lowercase colon text), `"ethertype"` (an int), `"payload"` (the bytes between the header and the FCS), and `"fcs_ok"` (whether the FCS matches). Raise `ValueError` for a runt under 64 bytes or a frame over 1518.
+Do one step at a time. **Run tests** runs tests for each step, so you can check step 1 before you start step 2.
 
-Use **Run** to try things out, and **Submit** to run the tests.
+Want more? An optional challenge at the end of this chapter has you take frames apart, handle bad input, and prove which errors a CRC always catches.
