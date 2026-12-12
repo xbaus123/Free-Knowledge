@@ -1,101 +1,101 @@
-"""A VLSM planner: size subnets, split networks, and allocate largest first."""
+"""A VLSM planner: give it a network and a list of groups, get back a plan.
 
-ALL_ONES = 0xFFFFFFFF
+You write three short pieces.
+Look for "YOUR TURN", and replace each "raise NotImplementedError" line
+with your code. Everything else is already done.
+"""
 
 
-# ---------------------------------------------------------------------------
-# Helpers you wrote in chapter 4, done for you.
+# --- Helpers (already done) -------------------------------------------------
 
 
 def ip_to_int(text):
+    """'10.1.1.0' -> 167837952, so you can do arithmetic on addresses"""
     a, b, c, d = (int(part) for part in text.split("."))
     return (a << 24) | (b << 16) | (c << 8) | d
 
 
 def int_to_ip(n):
+    """167837952 -> '10.1.1.0'"""
     return ".".join(str((n >> shift) & 0xFF) for shift in (24, 16, 8, 0))
 
 
-def mask(prefix):
-    """The mask for a prefix length, as a 32-bit integer."""
-    return (ALL_ONES << (32 - prefix)) & ALL_ONES
-
-
-# ---------------------------------------------------------------------------
-# Part 1: sizing
-
-
-def hosts_to_prefix(hosts):
-    """The smallest subnet that holds this many hosts: 50 -> 26, 2 -> 30.
-
-    Find the longest prefix (start at 30 and work down) where
-    2 ** (32 - prefix) - 2 >= hosts. Raise ValueError if hosts < 1.
-    """
-    # TODO
-    pass
+def block_size(prefix):
+    """How many addresses a subnet has, usable or not: 26 -> 64"""
+    return 2 ** (32 - prefix)
 
 
 def parse_cidr(cidr):
-    """"10.1.1.64/26" -> (ip_to_int("10.1.1.64"), 26).
-
-    Raise ValueError if the prefix isn't a whole number from 0 to 32, or if
-    the address has host bits set (it isn't the network address), as in
-    "10.1.1.8/28".
-    """
-    # TODO
-    pass
+    """'10.1.1.64/26' -> (ip_to_int('10.1.1.64'), 26)"""
+    address, prefix = cidr.split("/")
+    return ip_to_int(address), int(prefix)
 
 
-# ---------------------------------------------------------------------------
-# Part 2: one subnet
+# --- Step 1: how big a subnet? ------------------------------------------------
+
+
+def hosts_to_prefix(hosts):
+    """The smallest subnet that holds this many hosts: 50 -> 26, 2 -> 30."""
+    for prefix in range(30, 0, -1):  # 30, 29, 28, ...: smallest subnet first
+        # YOUR TURN. If a subnet with this prefix has enough usable addresses
+        # for hosts, return prefix. Usable means block_size(prefix) - 2.
+        raise NotImplementedError
+
+    raise ValueError(f"no subnet is big enough for {hosts} hosts")
+
+
+# --- Step 2: describe one subnet ----------------------------------------------
 
 
 def subnet_info(cidr):
-    """Everything about one subnet, as a dict of strings (and an int):
-
-    subnet_info("166.23.9.16/28") == {
-        "network": "166.23.9.16",
-        "broadcast": "166.23.9.31",
-        "mask": "255.255.255.240",
-        "gateway": "166.23.9.17",      # first usable, by convention
-        "last_host": "166.23.9.30",
-        "hosts": 14,
+    """The addresses that matter in one subnet, as a dictionary."""
+    start, prefix = parse_cidr(cidr)
+    size = block_size(prefix)
+    return {
+        "network": int_to_ip(start),
+        # YOUR TURN. Replace each None. start and size are numbers, so do the
+        # arithmetic first, then turn the answer into text with int_to_ip.
+        "broadcast": None,  # the last address
+        "gateway": None,  # the first usable address, just after the network address
+        "last_host": None,  # the last usable address, just before the broadcast
+        "hosts": None,  # how many usable addresses, as a number
     }
-    """
-    # TODO
-    pass
 
 
-# ---------------------------------------------------------------------------
-# Part 3: many subnets
-
-
-def split(cidr, new_prefix):
-    """Fixed-length subnetting: split("10.1.1.0/24", 26) ->
-    ["10.1.1.0/26", "10.1.1.64/26", "10.1.1.128/26", "10.1.1.192/26"].
-
-    Use every subnet (subnet zero and the all-ones subnet included).
-    Raise ValueError unless prefix <= new_prefix <= 30.
-    """
-    # TODO
-    pass
+# --- Step 3: the plan ---------------------------------------------------------
 
 
 def vlsm(cidr, needs):
-    """Allocate subnets largest first.
+    """Give each (name, hosts) in needs its own subnet, largest first.
 
-    needs is a list of (name, hosts). Return a list of (name, "a.b.c.d/p")
-    in allocation order: most hosts first (ties keep their input order).
-    Start at the network address; each block goes at the next address that's
-    a multiple of its own size. Raise ValueError if anything doesn't fit.
+    Return a list like [("Staff", "10.1.1.0/25"), ("Lab", "10.1.1.128/26")].
     """
-    # TODO
-    pass
+    start, prefix = parse_cidr(cidr)
+    end = start + block_size(prefix)  # the first address past our network
+
+    plan = []
+    next_free = start
+    largest_first = sorted(needs, key=lambda need: need[1], reverse=True)
+    for name, hosts in largest_first:
+        # YOUR TURN. Four short lines:
+        #   1. Find the prefix this group needs, with hosts_to_prefix.
+        #   2. Make its CIDR text: f"{int_to_ip(next_free)}/{prefix}"
+        #   3. Append (name, that text) to plan.
+        #   4. Move next_free past this subnet, by adding its block_size.
+        raise NotImplementedError
+
+    if next_free > end:
+        raise ValueError(f"these groups don't fit in {cidr}")
+    return plan
 
 
 if __name__ == "__main__":
-    print(hosts_to_prefix(100))                    # 25
-    print(subnet_info("166.21.16.0/20"))
-    print(split("10.1.1.0/24", 26))
-    for name, net in vlsm("10.1.1.0/24", [("link", 2), ("staff", 100), ("lab", 50)]) or []:
-        print(name, net)                           # staff 10.1.1.0/25, lab 10.1.1.128/26, link 10.1.1.192/30
+    print("100 hosts need a /", hosts_to_prefix(100), sep="")
+
+    # Uncomment these as you finish each step.
+    # print(subnet_info("166.23.9.16/28"))
+
+    # needs = [("Link 1", 2), ("Staff", 100), ("Printers", 12), ("Lab", 50), ("Link 2", 2)]
+    # for name, cidr in vlsm("10.1.1.0/24", needs):
+    #     info = subnet_info(cidr)
+    #     print(f"{name:14} {cidr:15} hosts {info['gateway']} to {info['last_host']}")

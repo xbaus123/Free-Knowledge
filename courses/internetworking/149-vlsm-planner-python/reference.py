@@ -1,75 +1,77 @@
-"""A VLSM planner: size subnets, split networks, and allocate largest first."""
+"""A VLSM planner: give it a network and a list of groups, get back a plan."""
 
-ALL_ONES = 0xFFFFFFFF
+
+# --- Helpers (already done) -------------------------------------------------
 
 
 def ip_to_int(text):
+    """'10.1.1.0' -> 167837952, so you can do arithmetic on addresses"""
     a, b, c, d = (int(part) for part in text.split("."))
     return (a << 24) | (b << 16) | (c << 8) | d
 
 
 def int_to_ip(n):
+    """167837952 -> '10.1.1.0'"""
     return ".".join(str((n >> shift) & 0xFF) for shift in (24, 16, 8, 0))
 
 
-def mask(prefix):
-    return (ALL_ONES << (32 - prefix)) & ALL_ONES
-
-
-def hosts_to_prefix(hosts):
-    if hosts < 1:
-        raise ValueError("need at least one host")
-    for prefix in range(30, 0, -1):
-        if 2 ** (32 - prefix) - 2 >= hosts:
-            return prefix
-    raise ValueError(f"{hosts} hosts won't fit in any IPv4 subnet")
+def block_size(prefix):
+    """How many addresses a subnet has, usable or not: 26 -> 64"""
+    return 2 ** (32 - prefix)
 
 
 def parse_cidr(cidr):
-    ip, _, prefix = cidr.partition("/")
-    if not prefix.isdigit() or not 0 <= int(prefix) <= 32:
-        raise ValueError(f"bad prefix in {cidr!r}")
-    prefix = int(prefix)
-    n = ip_to_int(ip)
-    if n & mask(prefix) != n:
-        raise ValueError(f"{cidr!r} has host bits set")
-    return n, prefix
+    """'10.1.1.64/26' -> (ip_to_int('10.1.1.64'), 26)"""
+    address, prefix = cidr.split("/")
+    return ip_to_int(address), int(prefix)
+
+
+# --- Step 1: how big a subnet? ------------------------------------------------
+
+
+def hosts_to_prefix(hosts):
+    """The smallest subnet that holds this many hosts: 50 -> 26, 2 -> 30."""
+    for prefix in range(30, 0, -1):  # 30, 29, 28, ...: smallest subnet first
+        if block_size(prefix) - 2 >= hosts:
+            return prefix
+    raise ValueError(f"no subnet is big enough for {hosts} hosts")
+
+
+# --- Step 2: describe one subnet ----------------------------------------------
 
 
 def subnet_info(cidr):
-    net, prefix = parse_cidr(cidr)
-    size = 2 ** (32 - prefix)
-    broadcast = net + size - 1
+    """The addresses that matter in one subnet, as a dictionary."""
+    start, prefix = parse_cidr(cidr)
+    size = block_size(prefix)
     return {
-        "network": int_to_ip(net),
-        "broadcast": int_to_ip(broadcast),
-        "mask": int_to_ip(mask(prefix)),
-        "gateway": int_to_ip(net + 1),
-        "last_host": int_to_ip(broadcast - 1),
+        "network": int_to_ip(start),
+        "broadcast": int_to_ip(start + size - 1),
+        "gateway": int_to_ip(start + 1),
+        "last_host": int_to_ip(start + size - 2),
         "hosts": size - 2,
     }
 
 
-def split(cidr, new_prefix):
-    net, prefix = parse_cidr(cidr)
-    if not prefix <= new_prefix <= 30:
-        raise ValueError(f"can't split a /{prefix} into /{new_prefix}s")
-    size = 2 ** (32 - new_prefix)
-    return [f"{int_to_ip(net + i * size)}/{new_prefix}" for i in range(2 ** (new_prefix - prefix))]
+# --- Step 3: the plan ---------------------------------------------------------
 
 
 def vlsm(cidr, needs):
-    net, prefix = parse_cidr(cidr)
-    end = net + 2 ** (32 - prefix)
-    order = sorted(needs, key=lambda need: need[1], reverse=True)
+    """Give each (name, hosts) in needs its own subnet, largest first.
+
+    Return a list like [("Staff", "10.1.1.0/25"), ("Lab", "10.1.1.128/26")].
+    """
+    start, prefix = parse_cidr(cidr)
+    end = start + block_size(prefix)  # the first address past our network
+
     plan = []
-    nxt = net
-    for name, hosts in order:
-        p = hosts_to_prefix(hosts)
-        size = 2 ** (32 - p)
-        start = (nxt + size - 1) // size * size  # round up to a multiple of the block size
-        if p < prefix or start + size > end:
-            raise ValueError(f"{name} ({hosts} hosts) doesn't fit in {cidr}")
-        plan.append((name, f"{int_to_ip(start)}/{p}"))
-        nxt = start + size
+    next_free = start
+    largest_first = sorted(needs, key=lambda need: need[1], reverse=True)
+    for name, hosts in largest_first:
+        prefix = hosts_to_prefix(hosts)
+        plan.append((name, f"{int_to_ip(next_free)}/{prefix}"))
+        next_free += block_size(prefix)
+
+    if next_free > end:
+        raise ValueError(f"these groups don't fit in {cidr}")
     return plan

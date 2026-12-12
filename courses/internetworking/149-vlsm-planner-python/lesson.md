@@ -2,28 +2,63 @@
 
 *Chapter 5 · Subnetting in Practice.*
 
-In chapter 4 you wrote a subnet calculator for one address at a time. Now build the tool you'd actually use to **plan** a network: give it a block and a list of groups, and it hands back a VLSM plan, largest first.
+You've planned networks by hand: pick a size for each group, then hand out blocks, largest first. Now write a program that does it for you. Give it a network and a list of groups, and it gives back the whole plan.
 
-`ip_to_int`, `int_to_ip`, and `mask(prefix)` are already written for you at the top of the file.
+There are three steps, and each one is only a few lines.
 
-## The one new trick: rounding up to a block boundary
+## Addresses are just numbers
 
-Every block must start on a multiple of its own size. If the next free address is `nxt` and the block is `size` addresses, the first valid start at or after `nxt` is:
+An IP address is a 32-bit number written in four parts, so you can do arithmetic on it. The helpers convert back and forth:
 
 ```python
-start = (nxt + size - 1) // size * size
+start = ip_to_int("10.1.1.0")   # 167837952
+int_to_ip(start + 64)           # "10.1.1.64"
 ```
 
-For example, after a /30 ending at .211, the next free address is .212. A /28 (size 16) can't start there: it rounds up to .224. That's also why VLSM goes **largest first**: big blocks placed first never need rounding, so nothing is wasted.
+Adding 64 moves you 64 addresses along, even across a dot: one past `10.1.1.255` is `10.1.2.0`.
 
-## Your task
+The helper `block_size(prefix)` tells you how many addresses a subnet has: `block_size(26)` is `64`.
 
-- `hosts_to_prefix(hosts)`: the smallest subnet for that many hosts (50 → 26, 2 → 30). `ValueError` for fewer than 1.
-- `parse_cidr(cidr)`: `"10.1.1.64/26"` → `(integer, 26)`. `ValueError` if the prefix is bad or the address isn't a network address (`"10.1.1.8/28"` has host bits set).
-- `subnet_info(cidr)`: a dict with the network, broadcast, mask, gateway (first usable), last host, and host count.
-- `split(cidr, new_prefix)`: fixed-length subnetting. Use every subnet, subnet zero included.
-- `vlsm(cidr, needs)`: `needs` is a list of `(name, hosts)`. Sort by hosts, most first (Python's `sorted` is stable, so ties keep their order), place each block at the next aligned address, and raise `ValueError` if something doesn't fit.
+## Step 1: how big a subnet?
 
-The tests use the examples from this chapter's readings and drills, so you can check your work against them.
+`hosts_to_prefix(hosts)` finds the smallest subnet that holds a group. Two addresses in every subnet are taken, by the network and the broadcast, so a /26 has 64 − 2 = 62 usable ones.
 
-Use **Run** to try things out, and **Submit** to run the tests.
+The loop tries every size for you, smallest subnet first. You write the inside: if this size has enough usable addresses, return it.
+
+## Step 2: describe one subnet
+
+`subnet_info(cidr)` returns the addresses that matter. For `10.1.1.64/26`, where `size` is 64:
+
+| | Address | Where it is |
+|---|---|---|
+| network | `10.1.1.64` | `start` |
+| gateway | `10.1.1.65` | the one after the network address |
+| last host | `10.1.1.126` | the one before the broadcast |
+| broadcast | `10.1.1.127` | the last address in the block |
+
+The network is done for you. Work out the others from `start` and `size`. Careful with the broadcast: 64 addresses starting at .64 end at **.127**, not .128.
+
+## Step 3: the plan
+
+`vlsm(cidr, needs)` hands out the blocks. `needs` is a list of groups, like `("Staff", 100)`. Sorting them largest first is done for you.
+
+The variable `next_free` is the first address nobody has yet. For each group, work out its prefix, give it the block that starts at `next_free`, then move `next_free` past it. Here's the reading's example, `10.1.1.0/24`:
+
+| Group | Prefix | Size | Gets | Then `next_free` is |
+|---|---|---|---|---|
+| | | | | `10.1.1.0` |
+| Staff (100) | 25 | 128 | `10.1.1.0/25` | `10.1.1.128` |
+| Lab (50) | 26 | 64 | `10.1.1.128/26` | `10.1.1.192` |
+| Printers (12) | 28 | 16 | `10.1.1.192/28` | `10.1.1.208` |
+| Link 1 (2) | 30 | 4 | `10.1.1.208/30` | `10.1.1.212` |
+| Link 2 (2) | 30 | 4 | `10.1.1.212/30` | `10.1.1.216` |
+
+Every block has to start on a multiple of its own size. You don't need any code for that: going largest first makes it come out right every time.
+
+**Stuck?** Put `print(name, prefix, int_to_ip(next_free))` at the end of your loop, click **Run**, and compare with the table.
+
+Once it works, uncomment the last lines of the file and click **Run** to print the whole plan. Then try it on a network of your own.
+
+Do one step at a time. **Run tests** runs tests for each step, so you can check step 1 before you start step 2.
+
+Want more? An optional challenge at the end of this chapter shows what goes wrong when you don't go largest first.
