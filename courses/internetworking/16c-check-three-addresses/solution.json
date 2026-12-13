@@ -1,0 +1,44 @@
+{
+  "answers": [
+    {
+      "correct_index": 2,
+      "explanation": "A port number picks the program. The IP address already got the data to the right computer."
+    },
+    {
+      "correct_index": 0,
+      "explanation": "Routers work at the network layer, and IP addresses are the network layer's addresses."
+    },
+    {
+      "correct_index": 3,
+      "explanation": "Six pairs of hex characters. The first is an IP address, the second a port, and the third a name."
+    },
+    {
+      "accepted_answers": [
+        "4",
+        "layer 4",
+        "l4",
+        "four",
+        "layer four",
+        "Transport",
+        "Transport layer"
+      ],
+      "explanation": "The transport layer delivers data between programs, so its header carries port numbers."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "A MAC address names the next device on this link. Here that's your router."
+    },
+    {
+      "correct_index": 0,
+      "explanation": "Each link has a different next device. The destination IP address still names the server the whole way."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "An IP address depends on the network you're connected to. It's the MAC address that belongs to the hardware."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "Without the source, the receiver would have no idea who to answer."
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "type": "quiz",
+  "title": "Check: Bytes and Hexadecimal",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "type": "written",
+      "prompt": "What's the largest number one byte can hold?"
+    },
+    {
+      "type": "written",
+      "prompt": "How many bytes is an IPv4 address?"
+    },
+    {
+      "type": "written",
+      "prompt": "How many bytes is a MAC address like 3c:bd:c5:40:77:61?"
+    },
+    {
+      "type": "written",
+      "prompt": "What is hex 0f in decimal?"
+    },
+    {
+      "type": "written",
+      "prompt": "What is hex 14 in decimal?"
+    },
+    {
+      "type": "written",
+      "prompt": "Write decimal 10 as one byte in hex (two digits)."
+    },
+    {
+      "prompt": "A packet contains the bytes 0a 00 00 02. Which IP address is that?",
+      "options": [
+        "10.0.0.2",
+        "0.10.0.2",
+        "100.0.0.2",
+        "1.0.0.2"
+      ]
+    },
+    {
+      "prompt": "How is port 80 written as a 2-byte field in network byte order?",
+      "options": [
+        "80 00",
+        "50 00",
+        "00 80",
+        "00 50"
+      ]
+    },
+    {
+      "type": "written",
+      "prompt": "The 2-byte field 01 00 holds what number, in decimal?"
+    },
+    {
+      "type": "true_false",
+      "prompt": "A 2-byte field holding a small number, such as 5, shrinks to 1 byte to save space."
+    },
+    {
+      "type": "written",
+      "prompt": "Network byte order puts the bigger part of a number first. What's the other name for that order?"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "type": "quiz",
+  "title": "Check: Three Addresses",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "prompt": "Data arrives at a computer running a browser and a game. What says which program it's for?",
+      "options": [
+        "The MAC address",
+        "The IP address",
+        "The port",
+        "The cable it arrived on"
+      ]
+    },
+    {
+      "prompt": "Which address do routers read to choose a path across the Internet?",
+      "options": [
+        "The destination IP address",
+        "The destination MAC address",
+        "The source port",
+        "The destination port"
+      ]
+    },
+    {
+      "prompt": "Which of these is a MAC address?",
+      "options": [
+        "192.168.1.20",
+        "443",
+        "www.example.com",
+        "3c:bd:c5:40:77:61"
+      ]
+    },
+    {
+      "type": "written",
+      "prompt": "Which OSI layer uses ports? Type the number or the name."
+    },
+    {
+      "prompt": "Your laptop sends a request to a web server in another country. Whose MAC address is the destination on the frame that leaves your laptop?",
+      "options": [
+        "The web server's",
+        "Your home router's",
+        "Your laptop's own",
+        "Nobody's: it's left blank"
+      ]
+    },
+    {
+      "type": "true_false",
+      "prompt": "On the way to a distant server, the destination MAC address is replaced on every link."
+    },
+    {
+      "type": "true_false",
+      "prompt": "Your laptop keeps the same IP address on every network it joins."
+    },
+    {
+      "prompt": "Why does a header carry a source address as well as a destination?",
+      "options": [
+        "So routers can pick the fastest path",
+        "So the header is an even number of bytes",
+        "So the other side knows where to send its reply",
+        "As a spare, in case the destination is wrong"
+      ]
+    }
+  ]
+}

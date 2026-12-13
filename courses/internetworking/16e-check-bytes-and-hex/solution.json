@@ -1,0 +1,73 @@
+{
+  "answers": [
+    {
+      "accepted_answers": [
+        "255"
+      ],
+      "explanation": "Eight bits give 256 values, and they start at 0."
+    },
+    {
+      "accepted_answers": [
+        "4",
+        "four",
+        "4 bytes",
+        "four bytes"
+      ],
+      "explanation": "Four numbers from 0 to 255, one byte each."
+    },
+    {
+      "accepted_answers": [
+        "6",
+        "six",
+        "6 bytes",
+        "six bytes"
+      ],
+      "explanation": "Two hex digits are one byte, and there are six pairs."
+    },
+    {
+      "accepted_answers": [
+        "15"
+      ],
+      "explanation": "0 × 16 + 15 = 15."
+    },
+    {
+      "accepted_answers": [
+        "20"
+      ],
+      "explanation": "1 × 16 + 4 = 20. Hex 14 isn't fourteen!"
+    },
+    {
+      "accepted_answers": [
+        "0a",
+        "0x0a"
+      ],
+      "explanation": "10 is the digit a, with a 0 in front to fill the byte."
+    },
+    {
+      "correct_index": 0,
+      "explanation": "0a is 10, and each byte is one number of the address."
+    },
+    {
+      "correct_index": 3,
+      "explanation": "80 is hex 50. Big-endian puts the bigger part first, and there are no 256s in 80, so that byte is 00."
+    },
+    {
+      "accepted_answers": [
+        "256"
+      ],
+      "explanation": "One 256, with nothing left over."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "Header fields keep a fixed size, so the receiver knows where the next one starts. 5 is sent as 00 05."
+    },
+    {
+      "accepted_answers": [
+        "big-endian",
+        "big endian",
+        "bigendian"
+      ],
+      "explanation": "Big end first. Little-endian is the reverse."
+    }
+  ]
+}

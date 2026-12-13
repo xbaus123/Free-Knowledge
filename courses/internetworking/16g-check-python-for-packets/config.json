@@ -1,0 +1,69 @@
+{
+  "type": "quiz",
+  "title": "Check: Python for Packets",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "type": "written",
+      "prompt": "What is len(b\"hello\" + b\"!\")?"
+    },
+    {
+      "type": "written",
+      "prompt": "How many bytes does struct.pack(\"!HHH\", 1, 2, 3) return?"
+    },
+    {
+      "prompt": "What does struct.pack(\"!H\", 443).hex(\" \") give?",
+      "options": [
+        "\"443\"",
+        "\"bb 01\"",
+        "\"01 bb\"",
+        "\"04 43\""
+      ]
+    },
+    {
+      "prompt": "After a, b = struct.unpack(\"!HH\", raw), where raw is the bytes 00 05 00 09, what are a and b?",
+      "options": [
+        "a is 5, b is 9",
+        "a is 9, b is 5",
+        "a is 0, b is 5",
+        "a is 59, and b is empty"
+      ]
+    },
+    {
+      "type": "written",
+      "prompt": "If raw = b\"ABCDEFGH\", which letters are in raw[2:5]? Type just the letters."
+    },
+    {
+      "prompt": "A header is | id (2) | name (3) | data ... |. Which slice of raw is the name?",
+      "options": [
+        "raw[2:3]",
+        "raw[2:5]",
+        "raw[3:5]",
+        "raw[:3]"
+      ]
+    },
+    {
+      "prompt": "With the same header, | id (2) | name (3) | data ... |, which slice is the data?",
+      "options": [
+        "raw[:5]",
+        "raw[3:]",
+        "raw[6:]",
+        "raw[5:]"
+      ]
+    },
+    {
+      "type": "true_false",
+      "prompt": "b\"seg\" + 80 puts the number 80 on the end of the bytes."
+    },
+    {
+      "prompt": "host = {\"ip\": \"10.0.0.1\", \"port\": 5000}. How do you get the port?",
+      "options": [
+        "host.port",
+        "host[5000]",
+        "host[\"port\"]",
+        "host[1]"
+      ]
+    }
+  ]
+}
