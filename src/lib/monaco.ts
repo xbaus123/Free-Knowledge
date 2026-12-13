@@ -5,6 +5,7 @@ import * as monaco from "monaco-esm/editor/editor.api";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import "./monaco-features";
 import { X86_REGISTERS } from "./asm";
+import { pythonHint } from "./python-hints";
 import "monaco-esm/languages/definitions/python/register";
 import "monaco-esm/languages/definitions/javascript/register";
 import "monaco-esm/languages/definitions/go/register";
@@ -25,6 +26,36 @@ import "monaco-esm/languages/definitions/ini/register";
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
 loader.config({ monaco });
+
+// Shows a function's parameters while you type a call to it.
+monaco.languages.registerSignatureHelpProvider("python", {
+  signatureHelpTriggerCharacters: ["(", ","],
+  signatureHelpRetriggerCharacters: [")", "="],
+  provideSignatureHelp(model, position, _token, context) {
+    const hint = pythonHint(model.getValue(), model.getOffsetAt(position));
+    if (!hint) return null;
+    const active = hint.signatures.map(hint.activeParameter);
+    const signatures = hint.signatures.map((s, i) => {
+      let label = `${s.name}(`;
+      const parameters = s.params.map((p, j) => {
+        if (j) label += ", ";
+        const start = label.length;
+        label += p;
+        return { label: [start, label.length] as [number, number] };
+      });
+      label += `)${s.returns}`;
+      return { label, parameters, documentation: s.doc, activeParameter: active[i] };
+    });
+    // Keep the overload the reader picked with the arrows while it still fits.
+    const previous = context.activeSignatureHelp?.activeSignature ?? 0;
+    const fits = active[previous] >= 0 ? previous : active.findIndex((a) => a >= 0);
+    const activeSignature = Math.max(0, fits);
+    return {
+      value: { signatures, activeSignature, activeParameter: active[activeSignature] },
+      dispose() {},
+    };
+  },
+});
 
 // Monaco ships no assembly language, so a small one for GNU as x86-64 in
 // Intel syntax (the Assembly course), matching lesson code blocks (asm.ts).
