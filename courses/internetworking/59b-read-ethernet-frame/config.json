@@ -1,0 +1,57 @@
+{
+  "type": "quiz",
+  "title": "Drill: Read an Ethernet Frame",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "type": "click",
+      "prompt": "Click the MAC address of the device this frame is for.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61» «08 00» «45 00\n00 1c 3c 07 00 00 40 01 bb 79 c0 a8 01 0f c0 a8\n01 01 08 00 dd d3 1a 2b 00 01» «00 00 00 00 00 00\n00 00 00 00 00 00 00 00 00 00 00 00» «9b 2d e4 8d»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the field that tells the receiver which layer 3 protocol gets the data.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61» «08 00» «45 00\n00 1c 3c 07 00 00 40 01 bb 79 c0 a8 01 0f c0 a8\n01 01 08 00 dd d3 1a 2b 00 01» «00 00 00 00 00 00\n00 00 00 00 00 00 00 00 00 00 00 00» «9b 2d e4 8d»"
+    },
+    {
+      "type": "click",
+      "prompt": "The datagram in this frame is only 28 bytes long. Click the padding the NIC added.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61» «08 00» «45 00\n00 1c 3c 07 00 00 40 01 bb 79 c0 a8 01 0f c0 a8\n01 01 08 00 dd d3 1a 2b 00 01» «00 00 00 00 00 00\n00 00 00 00 00 00 00 00 00 00 00 00» «9b 2d e4 8d»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the trailer.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61» «08 00» «45 00\n00 1c 3c 07 00 00 40 01 bb 79 c0 a8 01 0f c0 a8\n01 01 08 00 dd d3 1a 2b 00 01» «00 00 00 00 00 00\n00 00 00 00 00 00 00 00 00 00 00 00» «9b 2d e4 8d»"
+    },
+    {
+      "type": "click",
+      "prompt": "Select every field in the 14-byte frame header.",
+      "multiple": true,
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61» «08 00» «45 00\n00 1c 3c 07 00 00 40 01 bb 79 c0 a8 01 0f c0 a8\n01 01 08 00 dd d3 1a 2b 00 01» «00 00 00 00 00 00\n00 00 00 00 00 00 00 00 00 00 00 00» «9b 2d e4 8d»"
+    },
+    {
+      "type": "click",
+      "prompt": "Select everything that counts toward the 46-byte data field.",
+      "multiple": true,
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61» «08 00» «45 00\n00 1c 3c 07 00 00 40 01 bb 79 c0 a8 01 0f c0 a8\n01 01 08 00 dd d3 1a 2b 00 01» «00 00 00 00 00 00\n00 00 00 00 00 00 00 00 00 00 00 00» «9b 2d e4 8d»"
+    },
+    {
+      "type": "click",
+      "prompt": "Here are the 14-byte headers of five frames, one per line. Click the frame that carries ARP.",
+      "content": "a4 91 b1 0c 22 f8 3c bd c5 40 77 61 08 00\n3c bd c5 40 77 61 a4 91 b1 0c 22 f8 86 dd\n08 06 0a 1b 2c 3d 3c bd c5 40 77 61 08 00\na4 91 b1 0c 22 f8 3c bd c5 40 77 61 08 06\n3c bd c5 40 77 61 08 06 0a 1b 2c 3d 86 dd"
+    },
+    {
+      "type": "click",
+      "prompt": "Same five headers. Select every frame that carries IPv6.",
+      "multiple": true,
+      "content": "a4 91 b1 0c 22 f8 3c bd c5 40 77 61 08 00\n3c bd c5 40 77 61 a4 91 b1 0c 22 f8 86 dd\n08 06 0a 1b 2c 3d 3c bd c5 40 77 61 08 00\na4 91 b1 0c 22 f8 3c bd c5 40 77 61 08 06\n3c bd c5 40 77 61 08 06 0a 1b 2c 3d 86 dd"
+    },
+    {
+      "type": "click",
+      "prompt": "Select every frame that's a runt.",
+      "multiple": true,
+      "content": "14-byte header + 46-byte data + 4-byte FCS\n14-byte header + 30-byte data + 4-byte FCS\n14-byte header + 1500-byte data + 4-byte FCS\n14-byte header + 45-byte data + 4-byte FCS\n14-byte header + 64-byte data + 4-byte FCS"
+    }
+  ]
+}

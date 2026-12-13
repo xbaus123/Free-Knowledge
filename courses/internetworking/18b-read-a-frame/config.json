@@ -1,0 +1,55 @@
+{
+  "type": "quiz",
+  "title": "Drill: Read a Raw Frame",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "type": "click",
+      "prompt": "Click the destination MAC address.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61»\n«00 15» «0a 00 00 07» «cb 00 71 14»\n«00 0b» «c7 38» «00 50» «00 05»\n«68 65 6c 6c 6f» «4c 0e 67 9e»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the source IP address.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61»\n«00 15» «0a 00 00 07» «cb 00 71 14»\n«00 0b» «c7 38» «00 50» «00 05»\n«68 65 6c 6c 6f» «4c 0e 67 9e»"
+    },
+    {
+      "type": "click",
+      "prompt": "A router has to choose where to send this next. Click the field it reads to decide.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61»\n«00 15» «0a 00 00 07» «cb 00 71 14»\n«00 0b» «c7 38» «00 50» «00 05»\n«68 65 6c 6c 6f» «4c 0e 67 9e»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the field that says which program on the receiving computer gets the data.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61»\n«00 15» «0a 00 00 07» «cb 00 71 14»\n«00 0b» «c7 38» «00 50» «00 05»\n«68 65 6c 6c 6f» «4c 0e 67 9e»"
+    },
+    {
+      "type": "click",
+      "prompt": "Three of these fields are lengths. Click the one that counts only the application's data.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61»\n«00 15» «0a 00 00 07» «cb 00 71 14»\n«00 0b» «c7 38» «00 50» «00 05»\n«68 65 6c 6c 6f» «4c 0e 67 9e»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the data the application sent.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61»\n«00 15» «0a 00 00 07» «cb 00 71 14»\n«00 0b» «c7 38» «00 50» «00 05»\n«68 65 6c 6c 6f» «4c 0e 67 9e»"
+    },
+    {
+      "type": "click",
+      "prompt": "A bit gets flipped on the wire. Click the field that lets the receiver notice.",
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61»\n«00 15» «0a 00 00 07» «cb 00 71 14»\n«00 0b» «c7 38» «00 50» «00 05»\n«68 65 6c 6c 6f» «4c 0e 67 9e»"
+    },
+    {
+      "type": "click",
+      "prompt": "Select every field the network layer added.",
+      "multiple": true,
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61»\n«00 15» «0a 00 00 07» «cb 00 71 14»\n«00 0b» «c7 38» «00 50» «00 05»\n«68 65 6c 6c 6f» «4c 0e 67 9e»"
+    },
+    {
+      "type": "click",
+      "prompt": "Select every field the data link layer added.",
+      "multiple": true,
+      "content": "«a4 91 b1 0c 22 f8» «3c bd c5 40 77 61»\n«00 15» «0a 00 00 07» «cb 00 71 14»\n«00 0b» «c7 38» «00 50» «00 05»\n«68 65 6c 6c 6f» «4c 0e 67 9e»"
+    }
+  ]
+}

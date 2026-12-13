@@ -1,0 +1,63 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        0
+      ],
+      "explanation": "The destination comes first, so a NIC can decide quickly whether the frame is for it."
+    },
+    {
+      "correct_parts": [
+        2
+      ],
+      "explanation": "The EtherType. 08 00 means there's an IPv4 datagram inside."
+    },
+    {
+      "correct_parts": [
+        4
+      ],
+      "explanation": "The data field must be at least 46 bytes, so the NIC added 46 − 28 = 18 bytes of zeros."
+    },
+    {
+      "correct_parts": [
+        5
+      ],
+      "explanation": "The FCS is the only field after the data. It's a CRC-32 checksum over the rest of the frame."
+    },
+    {
+      "correct_parts": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "6 + 6 + 2 = 14 bytes: destination MAC, source MAC, and EtherType."
+    },
+    {
+      "correct_parts": [
+        3,
+        4
+      ],
+      "explanation": "The 28-byte datagram and the 18 bytes of padding. With the header and FCS, that makes 14 + 46 + 4 = 64 bytes, the smallest frame allowed."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "Its EtherType, the last two bytes, is 08 06. The third and fifth frames have 08 06 in them too, but as part of a MAC address."
+    },
+    {
+      "correct_parts": [
+        1,
+        4
+      ],
+      "explanation": "86 dd is IPv6. The first and third frames, with 08 00, carry IPv4."
+    },
+    {
+      "correct_parts": [
+        1,
+        3
+      ],
+      "explanation": "A frame under 64 bytes is a runt. These add up to 48 and 63 bytes. Any data field shorter than 46 bytes makes one, which is why the NIC pads."
+    }
+  ]
+}

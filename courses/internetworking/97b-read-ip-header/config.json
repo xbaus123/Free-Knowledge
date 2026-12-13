@@ -1,0 +1,61 @@
+{
+  "type": "quiz",
+  "title": "Drill: Read an IP Header",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "type": "click",
+      "prompt": "Click the part that says how long the header is.",
+      "content": "«4»«5» «00» «05 dc»\n«1c 46» «40 00»\n«40» «06» «1b 0a»\n«c0 a8 01 0f»\n«cb 00 71 14»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the part that says how big the whole datagram is, header and data.",
+      "content": "«4»«5» «00» «05 dc»\n«1c 46» «40 00»\n«40» «06» «1b 0a»\n«c0 a8 01 0f»\n«cb 00 71 14»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the TTL.",
+      "content": "«4»«5» «00» «05 dc»\n«1c 46» «40 00»\n«40» «06» «1b 0a»\n«c0 a8 01 0f»\n«cb 00 71 14»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the part that says what's inside the datagram.",
+      "content": "«4»«5» «00» «05 dc»\n«1c 46» «40 00»\n«40» «06» «1b 0a»\n«c0 a8 01 0f»\n«cb 00 71 14»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the address of the host this packet is going to.",
+      "content": "«4»«5» «00» «05 dc»\n«1c 46» «40 00»\n«40» «06» «1b 0a»\n«c0 a8 01 0f»\n«cb 00 71 14»"
+    },
+    {
+      "type": "click",
+      "prompt": "Select every part an ordinary router changes as it forwards this packet.",
+      "multiple": true,
+      "content": "«4»«5» «00» «05 dc»\n«1c 46» «40 00»\n«40» «06» «1b 0a»\n«c0 a8 01 0f»\n«cb 00 71 14»"
+    },
+    {
+      "type": "click",
+      "prompt": "Select the parts used to split a datagram into fragments and put it back together.",
+      "multiple": true,
+      "content": "«4»«5» «00» «05 dc»\n«1c 46» «40 00»\n«40» «06» «1b 0a»\n«c0 a8 01 0f»\n«cb 00 71 14»"
+    },
+    {
+      "type": "click",
+      "prompt": "Five packets arrive at a router, one header per line. Click the one it will drop instead of forwarding.",
+      "content": "45 00 00 3c 01 11 40 00 40 06 3b df c0 a8 01 0f cb 00 71 14\n45 00 00 4c 2b 01 00 00 11 01 92 be c0 a8 01 0f c6 33 64 07\n45 00 00 47 9a 10 00 00 01 11 33 a2 c0 a8 01 0f c6 33 64 09\n45 00 00 34 11 01 40 00 02 06 6a 05 c0 a8 01 01 cb 00 71 14\n45 00 00 78 06 01 00 00 80 11 36 87 c0 a8 01 0f cb 00 71 35"
+    },
+    {
+      "type": "click",
+      "prompt": "Same five packets. Select every one that carries UDP.",
+      "multiple": true,
+      "content": "45 00 00 3c 01 11 40 00 40 06 3b df c0 a8 01 0f cb 00 71 14\n45 00 00 4c 2b 01 00 00 11 01 92 be c0 a8 01 0f c6 33 64 07\n45 00 00 47 9a 10 00 00 01 11 33 a2 c0 a8 01 0f c6 33 64 09\n45 00 00 34 11 01 40 00 02 06 6a 05 c0 a8 01 01 cb 00 71 14\n45 00 00 78 06 01 00 00 80 11 36 87 c0 a8 01 0f cb 00 71 35"
+    },
+    {
+      "type": "click",
+      "prompt": "These three fragments came from one datagram and arrived out of order. Click the one that goes last.",
+      "content": "45 00 05 dc 7d 21 20 b9 40 11 d9 6a c0 a8 01 0f cb 00 71 14\n45 00 04 10 7d 21 01 72 40 11 fa 7d c0 a8 01 0f cb 00 71 14\n45 00 05 dc 7d 21 20 00 40 11 da 23 c0 a8 01 0f cb 00 71 14"
+    }
+  ]
+}

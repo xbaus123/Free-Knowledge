@@ -1,0 +1,63 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        0
+      ],
+      "explanation": "It comes first, so a switch can start deciding where to send the frame before the rest arrives."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "0a 00 00 07 is 10.0.0.7. It's the first field of the packet, right after the 14-byte frame header."
+    },
+    {
+      "correct_parts": [
+        4
+      ],
+      "explanation": "cb 00 71 14 is 203.0.113.20, the destination IP address. Routers choose a path by that."
+    },
+    {
+      "correct_parts": [
+        7
+      ],
+      "explanation": "00 50 is port 80: a web server. The field before it, c7 38, is the sender's own port, 51000."
+    },
+    {
+      "correct_parts": [
+        8
+      ],
+      "explanation": "00 05 is the segment's data length, and the data is 5 bytes. The packet's length, 00 0b, counts the segment header too, and the frame's, 00 15, counts the whole packet."
+    },
+    {
+      "correct_parts": [
+        9
+      ],
+      "explanation": "68 65 6c 6c 6f is \"hello\". Everything else was added on the way down."
+    },
+    {
+      "correct_parts": [
+        10
+      ],
+      "explanation": "The Frame Check Sequence is the trailer. The receiver works out its own checksum, and if the two differ it throws the frame away."
+    },
+    {
+      "correct_parts": [
+        3,
+        4,
+        5
+      ],
+      "explanation": "The packet header: both IP addresses and the length of the segment, 10 bytes in all."
+    },
+    {
+      "correct_parts": [
+        0,
+        1,
+        2,
+        10
+      ],
+      "explanation": "The frame header and the trailer. It's the only layer that adds something at both ends."
+    }
+  ]
+}

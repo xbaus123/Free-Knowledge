@@ -113,14 +113,19 @@ type LessonSource struct {
 
 // QuestionSource is a quiz question with its (hidden) answer.
 type QuestionSource struct {
-	// Type is "choice" (or ""), "true_false", or "written".
+	// Type is "choice" (or ""), "true_false", "written", or "click".
 	Type         string   `json:"type,omitempty"`
 	Prompt       string   `json:"prompt"`
 	Options      []string `json:"options"`
 	CorrectIndex int      `json:"correctIndex"`
 	// AcceptedAnswers are the right answers to a written question.
 	AcceptedAnswers []string `json:"acceptedAnswers,omitempty"`
-	Explanation     string   `json:"explanation"`
+	// Click questions; see course.QuizQuestion.
+	Content      string `json:"content,omitempty"`
+	Language     string `json:"language,omitempty"`
+	Multiple     bool   `json:"multiple,omitempty"`
+	CorrectParts []int  `json:"correctParts,omitempty"`
+	Explanation  string `json:"explanation"`
 }
 
 var slugJunk = regexp.MustCompile(`[^a-z0-9]+`)
@@ -378,7 +383,7 @@ func (s *Studio) Lesson(courseID, lessonID string) (LessonSource, error) {
 	case course.KindQuiz:
 		answers, _ := course.ReadQuizAnswers(filepath.Join(l.Dir, "solution.json"))
 		for i, q := range l.Questions {
-			qs := QuestionSource{Type: q.Type, Prompt: q.Prompt, Options: q.Options}
+			qs := QuestionSource{Type: q.Type, Prompt: q.Prompt, Options: q.Options, Content: q.Content, Language: q.Language, Multiple: q.Multiple}
 			if qs.Type == "" {
 				qs.Type = course.QuestionChoice
 			}
@@ -387,7 +392,7 @@ func (s *Studio) Lesson(courseID, lessonID string) (LessonSource, error) {
 			}
 			if i < len(answers) {
 				qs.CorrectIndex, qs.Explanation = answers[i].CorrectIndex, answers[i].Explanation
-				qs.AcceptedAnswers = answers[i].AcceptedAnswers
+				qs.AcceptedAnswers, qs.CorrectParts = answers[i].AcceptedAnswers, answers[i].CorrectParts
 			}
 			src.Questions = append(src.Questions, qs)
 		}
@@ -611,6 +616,17 @@ func validateFiles(kind string, starter, reference map[string]string, readOnly [
 	return nil
 }
 
+// clickQuestion is a click question as config.json stores it.
+func clickQuestion(q QuestionSource) course.QuizQuestion {
+	return course.QuizQuestion{
+		Type:     q.Type,
+		Prompt:   strings.TrimSpace(q.Prompt),
+		Content:  strings.TrimRight(strings.ReplaceAll(q.Content, "\r\n", "\n"), "\n"),
+		Language: q.Language,
+		Multiple: q.Multiple,
+	}
+}
+
 func validateQuestions(qs []QuestionSource) error {
 	if len(qs) == 0 {
 		return errors.New("a quiz needs at least one question")
@@ -621,6 +637,11 @@ func validateQuestions(qs []QuestionSource) error {
 		case course.QuestionWritten:
 			if !slices.ContainsFunc(q.AcceptedAnswers, func(a string) bool { return strings.TrimSpace(a) != "" }) {
 				return fmt.Errorf("question %d needs at least one accepted answer", i+1)
+			}
+			continue
+		case course.QuestionClick:
+			if err := clickQuestion(q).CheckClick(q.CorrectParts); err != nil {
+				return fmt.Errorf("question %d %w", i+1, err)
 			}
 			continue
 		default:
@@ -751,6 +772,10 @@ func (s *Studio) writeLesson(courseDir, kind string, src LessonSource, oldLangua
 						a.AcceptedAnswers = append(a.AcceptedAnswers, s)
 					}
 				}
+			}
+			if q.Type == course.QuestionClick {
+				cq = clickQuestion(q)
+				a = course.QuizAnswer{CorrectParts: slices.Sorted(slices.Values(q.CorrectParts)), Explanation: a.Explanation}
 			}
 			cfg.Questions = append(cfg.Questions, cq)
 			answers = append(answers, a)

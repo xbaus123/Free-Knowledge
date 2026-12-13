@@ -1,0 +1,57 @@
+{
+  "type": "quiz",
+  "title": "Drill: Find the Line",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "type": "click",
+      "prompt": "Click the line where the OS hands the program a file descriptor.",
+      "language": "c",
+      "content": "#include <stdio.h>\n#include <fcntl.h>\n#include <unistd.h>\n\nint main(void) {\n    char buf[100];\n    int fd = open(\"notes.txt\", O_RDONLY);\n    if (fd == -1) {\n        printf(\"Can't open the file\\n\");\n        return 1;\n    }\n\n    ssize_t n = read(fd, buf, 100);\n    while (n > 0) {\n        write(1, buf, n);\n        n = read(fd, buf, 100);\n    }\n    close(fd);\n    return 0;\n}"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the line that includes the header read() needs.",
+      "language": "c",
+      "content": "#include <stdio.h>\n#include <fcntl.h>\n#include <unistd.h>\n\nint main(void) {\n    char buf[100];\n    int fd = open(\"notes.txt\", O_RDONLY);\n    if (fd == -1) {\n        printf(\"Can't open the file\\n\");\n        return 1;\n    }\n\n    ssize_t n = read(fd, buf, 100);\n    while (n > 0) {\n        write(1, buf, n);\n        n = read(fd, buf, 100);\n    }\n    close(fd);\n    return 0;\n}"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the line that calls a standard C library function, not a system call.",
+      "language": "c",
+      "content": "#include <stdio.h>\n#include <fcntl.h>\n#include <unistd.h>\n\nint main(void) {\n    char buf[100];\n    int fd = open(\"notes.txt\", O_RDONLY);\n    if (fd == -1) {\n        printf(\"Can't open the file\\n\");\n        return 1;\n    }\n\n    ssize_t n = read(fd, buf, 100);\n    while (n > 0) {\n        write(1, buf, n);\n        n = read(fd, buf, 100);\n    }\n    close(fd);\n    return 0;\n}"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the line that notices the end of the file.",
+      "language": "c",
+      "content": "#include <stdio.h>\n#include <fcntl.h>\n#include <unistd.h>\n\nint main(void) {\n    char buf[100];\n    int fd = open(\"notes.txt\", O_RDONLY);\n    if (fd == -1) {\n        printf(\"Can't open the file\\n\");\n        return 1;\n    }\n\n    ssize_t n = read(fd, buf, 100);\n    while (n > 0) {\n        write(1, buf, n);\n        n = read(fd, buf, 100);\n    }\n    close(fd);\n    return 0;\n}"
+    },
+    {
+      "type": "click",
+      "prompt": "Select every line that makes a system call directly. Leave out library functions that make one for you.",
+      "multiple": true,
+      "language": "c",
+      "content": "#include <stdio.h>\n#include <fcntl.h>\n#include <unistd.h>\n\nint main(void) {\n    char buf[100];\n    int fd = open(\"notes.txt\", O_RDONLY);\n    if (fd == -1) {\n        printf(\"Can't open the file\\n\");\n        return 1;\n    }\n\n    ssize_t n = read(fd, buf, 100);\n    while (n > 0) {\n        write(1, buf, n);\n        n = read(fd, buf, 100);\n    }\n    close(fd);\n    return 0;\n}"
+    },
+    {
+      "type": "click",
+      "prompt": "This version prints garbage after the end of a short file. Click the line with the bug.",
+      "language": "c",
+      "content": "char buf[100];\nssize_t n = read(fd, buf, 100);\nwhile (n > 0) {\n    write(1, buf, 100);\n    n = read(fd, buf, 100);\n}\nclose(fd);"
+    },
+    {
+      "type": "click",
+      "prompt": "This version can write past the end of its buffer. Click the line with the bug.",
+      "language": "c",
+      "content": "char buf[100];\nssize_t n = read(fd, buf, 100);\nwhile (n > 0) {\n    write(1, buf, n);\n    n = read(fd, buf, 200);\n}\nclose(fd);"
+    },
+    {
+      "type": "click",
+      "prompt": "This version never finishes. Click the line with the bug.",
+      "language": "c",
+      "content": "char buf[100];\nssize_t n = read(fd, buf, 100);\nwhile (n >= 0) {\n    write(1, buf, n);\n    n = read(fd, buf, 100);\n}\nclose(fd);"
+    }
+  ]
+}

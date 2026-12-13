@@ -1,4 +1,7 @@
+import { useRef } from "react";
+import { CLICK_LANGUAGES, CLOSE, OPEN, parseClickContent, remapParts } from "../../lib/regions";
 import type { QuestionSource, QuestionType } from "../../lib/studio";
+import { ClickableText } from "../quiz/ClickableText";
 import { inputClass } from "./StudioHome";
 
 interface Props {
@@ -15,6 +18,7 @@ const TYPES: { id: QuestionType; label: string }[] = [
   { id: "choice", label: "Multiple choice" },
   { id: "true_false", label: "True / false" },
   { id: "written", label: "Written answer" },
+  { id: "click", label: "Click the part" },
 ];
 
 const typeOf = (q: QuestionSource): QuestionType => q.type ?? "choice";
@@ -33,8 +37,10 @@ function retype(q: QuestionSource, type: QuestionType): Partial<QuestionSource> 
         type,
         acceptedAnswers: q.acceptedAnswers?.length ? q.acceptedAnswers : [""],
       };
+    case "click":
+      return { type, content: q.content ?? "", correctParts: q.correctParts ?? [] };
     default: {
-      const options = typeOf(q) === "written" && q.options.length < 2 ? ["", ""] : q.options;
+      const options = q.options.length < 2 ? ["", ""] : q.options;
       return {
         type,
         options,
@@ -73,7 +79,9 @@ export function QuizBuilder({ questions, onChange }: Props) {
               acceptedAnswers: [""],
               explanation: "",
             }
-          : {
+          : type === "click"
+            ? { type, prompt: "", options: [], correctIndex: 0, content: "", correctParts: [], explanation: "" }
+            : {
               type,
               prompt: "",
               options: ["", ""],
@@ -87,7 +95,7 @@ export function QuizBuilder({ questions, onChange }: Props) {
       <div className="mx-auto max-w-3xl space-y-4 p-6">
         <p className="text-xs text-zinc-500">
           Pick a type for each question. For multiple choice and true/false, select the correct answer; for written answers, list every answer that
-          should count (case and extra spaces are ignored). Learners see whether each answer is right, and the explanation appears only after they get
+          should count (case and extra spaces are ignored); to have learners click parts of some text or code, paste it in and mark the parts. Learners see whether each answer is right, and the explanation appears only after they get
           it right.
         </p>
         {questions.map((q, i) => (
@@ -164,6 +172,8 @@ export function QuizBuilder({ questions, onChange }: Props) {
               </>
             ) : typeOf(q) === "written" ? (
               <AcceptedAnswers answers={q.acceptedAnswers ?? [""]} onChange={(acceptedAnswers) => set(i, { acceptedAnswers })} />
+            ) : typeOf(q) === "click" ? (
+              <ClickEditor question={q} onChange={(patch) => set(i, patch)} />
             ) : (
               <>
                 <span className="mb-1 block text-xs text-zinc-400">Options</span>
@@ -237,6 +247,107 @@ export function QuizBuilder({ questions, onChange }: Props) {
           ))}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A click question's text, which parts of it are clickable, and which are right. */
+function ClickEditor({ question: q, onChange }: { question: QuestionSource; onChange: (patch: Partial<QuestionSource>) => void }) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  const content = q.content ?? "";
+  const correct = q.correctParts ?? [];
+  const parsed = parseClickContent(content);
+
+  const setContent = (next: string) => onChange({ content: next, correctParts: remapParts(content, next, correct) });
+
+  const markSelection = () => {
+    const el = input.current;
+    if (!el) return;
+    let { selectionStart: start, selectionEnd: end } = el;
+    while (start < end && /\s/.test(content[start])) start++;
+    while (end > start && /\s/.test(content[end - 1])) end--;
+    el.focus();
+    if (start === end) return;
+    const inner = content.slice(start, end).replace(/[«»]/g, "");
+    setContent(content.slice(0, start) + OPEN + inner + CLOSE + content.slice(end));
+  };
+
+  const toggle = (part: number) => {
+    const next = !q.multiple ? [part] : correct.includes(part) ? correct.filter((p) => p !== part) : [...correct, part].sort((a, b) => a - b);
+    onChange({ correctParts: next });
+  };
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-zinc-400">Text or code</span>
+          <select
+            value={q.language ?? ""}
+            onChange={(e) => onChange({ language: e.target.value || undefined })}
+            aria-label="Highlight as"
+            className="rounded border border-zinc-800 bg-zinc-950 px-1.5 py-0.5 text-xs text-zinc-300"
+          >
+            {CLICK_LANGUAGES.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
+              </option>
+            ))}
+            {q.language && !CLICK_LANGUAGES.some((l) => l.id === q.language) && <option value={q.language}>{q.language}</option>}
+          </select>
+          <span className="ml-auto flex gap-1">
+            <button type="button" onClick={markSelection} className="rounded px-2 py-1 text-xs text-indigo-300 hover:bg-zinc-800">
+              Make selection clickable
+            </button>
+            {!parsed.byLine && (
+              <button type="button" onClick={() => setContent(content.replace(/[«»]/g, ""))} className="rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800">
+                Clear marks
+              </button>
+            )}
+          </span>
+        </div>
+        <textarea
+          ref={input}
+          value={content}
+          onChange={(e) => setContent(e.target.value)}
+          rows={Math.min(Math.max(content.split("\n").length + 1, 4), 16)}
+          spellCheck={false}
+          wrap="off"
+          aria-label="Text or code to click on"
+          placeholder="Paste the text or code learners will click on"
+          className={`${inputClass} resize-y font-mono text-[13px]`}
+        />
+        <p className="mt-1 text-xs text-zinc-500">
+          Every line is clickable unless you mark parts. To mark one, select it and press “Make selection clickable”, or type «marks» around it. Mark
+          some wrong answers too.
+        </p>
+      </div>
+
+      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-zinc-300">
+        <input
+          type="checkbox"
+          checked={!!q.multiple}
+          onChange={(e) => onChange({ multiple: e.target.checked || undefined, correctParts: e.target.checked ? correct : correct.slice(0, 1) })}
+          className="h-4 w-4 accent-indigo-500"
+        />
+        Learners select every right part, not just one
+      </label>
+
+      {content.trim() !== "" && (
+        <div>
+          <span className="mb-1 block text-xs text-zinc-400">{q.multiple ? "Click every correct part" : "Click the correct part"}</span>
+          <ClickableText
+            content={content}
+            language={q.language}
+            label="Correct parts"
+            toneOf={(part) => (correct.includes(part) ? "right" : undefined)}
+            onToggle={toggle}
+          />
+          {(parsed.problem || correct.length === 0) && (
+            <p className="mt-2 text-xs text-amber-300">{parsed.problem ?? (q.multiple ? "Pick at least one correct part." : "Pick the correct part.")}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

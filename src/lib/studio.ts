@@ -97,7 +97,7 @@ export interface LessonSource {
 
 /** A quiz question including its answer, as authors see it. */
 export interface QuestionSource {
-  /** Multiple choice (default), true/false, or a typed answer. */
+  /** Multiple choice (default), true/false, a typed answer, or parts to click. */
   type?: QuestionType;
   prompt: string;
   /** Choice and true/false questions. */
@@ -105,10 +105,18 @@ export interface QuestionSource {
   correctIndex: number;
   /** Written questions: answers that count as right (case and spacing don't matter). */
   acceptedAnswers?: string[];
+  /** Click questions: the text or code, with clickable parts in «…» (see lib/regions.ts). */
+  content?: string;
+  /** Click questions: highlights content as code. */
+  language?: string;
+  /** Click questions: learners select every right part, not just one. */
+  multiple?: boolean;
+  /** Click questions: the right parts, from 0. */
+  correctParts?: number[];
   explanation: string;
 }
 
-export type QuestionType = "choice" | "true_false" | "written";
+export type QuestionType = "choice" | "true_false" | "written" | "click";
 
 export interface LessonCheck {
   lessonId: string;

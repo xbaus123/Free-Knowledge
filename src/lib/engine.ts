@@ -111,15 +111,21 @@ export interface LessonFile {
 
 export interface QuizQuestion {
   /** Omitted for multiple choice. */
-  type?: "true_false" | "written";
+  type?: "true_false" | "written" | "click";
   /** Empty when the question is in the lesson text. */
   prompt?: string;
-  /** Omitted for written questions. */
+  /** Choice and true/false questions. */
   options?: string[];
+  /** Click questions: the text or code to click on (see lib/regions.ts). */
+  content?: string;
+  /** Click questions: highlights content as code. */
+  language?: string;
+  /** Click questions: the learner selects every right part, not just one. */
+  multiple?: boolean;
 }
 
-/** An answer to one quiz question: an option index, or the typed text of a written answer. */
-export type QuizResponse = number | string;
+/** An answer to one quiz question: an option index, the typed text of a written answer, or the parts clicked. */
+export type QuizResponse = number | string | number[];
 
 /** The parts of a system design scenario the canvas uses (see simulator.Scenario). */
 export interface SimulationConfig {

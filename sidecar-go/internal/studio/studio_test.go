@@ -335,13 +335,28 @@ func TestQuizEditing(t *testing.T) {
 		t.Fatalf("learner view: %+v", l)
 	}
 
+	click := QuestionSource{Type: course.QuestionClick, Prompt: "Which?", Options: []string{"stale"}, Content: "a = 1\nb = 2\nc = 3\n", Language: "python", Multiple: true, CorrectParts: []int{2, 0}, Explanation: "Odd."}
+	got.Questions = append(got.Questions, click)
+	if err := s.SaveLesson(id, got); err != nil {
+		t.Fatal(err)
+	}
+	if q := must(s.Lesson(id, lid)).Questions[3]; q.Type != course.QuestionClick || q.Content != "a = 1\nb = 2\nc = 3" || q.Language != "python" || !q.Multiple ||
+		!slices.Equal(q.CorrectParts, []int{0, 2}) || len(q.Options) != 0 || q.Explanation != "Odd." {
+		t.Errorf("click round trip: %+v", q)
+	}
+	if d := must(s.CheckLesson(context.Background(), id, lid)); !d.OK {
+		t.Errorf("check with a click question: %+v", d.LessonCheck)
+	}
+
 	bad := map[string][]QuestionSource{
-		"no questions": nil,
-		"one option":   {{Options: []string{"only"}}},
-		"empty option": {{Options: []string{"a", " "}}},
-		"bad index":    {{Options: []string{"a", "b"}, CorrectIndex: 2}},
-		"no accepted":  {{Type: course.QuestionWritten, AcceptedAnswers: []string{" "}}},
-		"bad type":     {{Type: "essay", Options: []string{"a", "b"}}},
+		"click, none correct": {{Type: course.QuestionClick, Content: "a\nb"}},
+		"click, bad marks":    {{Type: course.QuestionClick, Content: "«a» «b", CorrectParts: []int{0}}},
+		"no questions":        nil,
+		"one option":          {{Options: []string{"only"}}},
+		"empty option":        {{Options: []string{"a", " "}}},
+		"bad index":           {{Options: []string{"a", "b"}, CorrectIndex: 2}},
+		"no accepted":         {{Type: course.QuestionWritten, AcceptedAnswers: []string{" "}}},
+		"bad type":            {{Type: "essay", Options: []string{"a", "b"}}},
 	}
 	for name, qs := range bad {
 		src.Questions = qs

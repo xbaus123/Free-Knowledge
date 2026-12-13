@@ -309,7 +309,7 @@ func gradeCode(ctx context.Context, l *course.Lesson, code string, files map[str
 
 // handleSubmit grades a submission: {"code": "..."} for code lessons
 // ({"files": {...}} for multi-file ones),
-// {"answers": [0, "written text"]} for quizzes ({"answer": 0} for one
+// {"answers": [0, "written text", [1, 2]]} for quizzes ({"answer": 0} for one
 // question), and {}
 // for articles (marks them read).
 func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
@@ -349,7 +349,7 @@ func (s *Server) handleSubmit(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleCheckAnswer checks one answer of a quiz with immediate feedback:
-// {"question": 0, "answer": 2} (or "answer": "text") → a test result for that question. It isn't
+// {"question": 0, "answer": 2} (or "text", or [1, 2] for a click question) → a test result for that question. It isn't
 // recorded as an attempt; the quiz is submitted once every answer is right.
 func (s *Server) handleCheckAnswer(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -357,7 +357,7 @@ func (s *Server) handleCheckAnswer(w http.ResponseWriter, r *http.Request) {
 		Answer   *grader.QuizResponse `json:"answer"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes)).Decode(&body); err != nil || body.Question == nil || body.Answer == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `send {"question": n, "answer": n or "text"}`})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": `send {"question": n, "answer": n, "text", or [n, …]}`})
 		return
 	}
 	l, err := s.cfg.Courses.Lesson(r.PathValue("course"), r.PathValue("lesson"))

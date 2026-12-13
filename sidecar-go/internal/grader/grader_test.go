@@ -332,6 +332,94 @@ func TestWrittenAndTrueFalseQuestions(t *testing.T) {
 	}
 }
 
+func TestClickQuestions(t *testing.T) {
+	dir := t.TempDir()
+	lesson := filepath.Join(dir, "c", "q")
+	if err := os.MkdirAll(lesson, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(path, body string) {
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	load := func(config, solution string) *course.Lesson {
+		t.Helper()
+		write(filepath.Join(lesson, "config.json"), `{"type": "quiz", "immediate_feedback": true, "questions": [`+config+`]}`)
+		write(filepath.Join(lesson, "solution.json"), `{"answers": [`+solution+`]}`)
+		l, err := course.NewStore([]course.Root{{Path: dir, Source: "test"}}).Lesson("c", "q")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}
+	write(filepath.Join(dir, "c", "course.json"), `{"title": "C"}`)
+	write(filepath.Join(lesson, "lesson.md"), "# Q\n")
+
+	l := load(`{"type": "click", "content": "«aa bb» «cc» dd"},
+		{"type": "click", "multiple": true, "language": "c", "content": "one\n\nthree\nfour\n"}`,
+		`{"correct_parts": [1], "explanation": "Yes."}, {"correct_parts": [0, 3]}`)
+	if !l.Valid() {
+		t.Fatalf("problems: %v", l.Problems)
+	}
+	res, err := GradeAnswers(l, []QuizResponse{Clicked(1), Clicked(3, 0)})
+	if err != nil || !res.Passed || res.Tests[0].Message != "Yes." {
+		t.Fatalf("right parts pass, in any order: %+v %v", res, err)
+	}
+	for _, tc := range []struct {
+		question int
+		answer   QuizResponse
+		message  string
+	}{
+		{0, Clicked(0), "Try again"},
+		{0, Clicked(), "Try again"},
+		{1, Clicked(0), "more to find"},
+		{1, Clicked(0, 0), "more to find"}, // a repeat doesn't count twice
+		{1, Clicked(0, 2), "doesn't belong"},
+		{1, Clicked(0, 2, 3), "doesn't belong"},
+	} {
+		r, err := CheckAnswer(l, tc.question, tc.answer)
+		if err != nil || r.Status != StatusFail || !strings.Contains(r.Message, tc.message) {
+			t.Errorf("question %d, %v: %+v %v", tc.question, tc.answer.Parts, r, err)
+		}
+	}
+	for _, bad := range []struct {
+		question int
+		answer   QuizResponse
+	}{{0, Clicked(0, 1)}, {0, Clicked(2)}, {0, Choice(1)}, {0, Written("cc")}, {1, Clicked(1)}, {1, Clicked(-1)}} {
+		if _, err := CheckAnswer(l, bad.question, bad.answer); err == nil {
+			t.Errorf("question %d should refuse %+v", bad.question, bad.answer)
+		}
+	}
+
+	// Answers survive the trip to the client and back.
+	var back []QuizResponse
+	b, _ := json.Marshal([]QuizResponse{Clicked(3, 0), Clicked(), Choice(2), Written("x")})
+	if err := json.Unmarshal(b, &back); err != nil || string(b) != `[[3,0],[],2,"x"]` || len(back[0].Parts) != 2 || back[1].Parts == nil {
+		t.Errorf("round trip: %s %+v %v", b, back, err)
+	}
+
+	for name, c := range map[string][2]string{
+		"no content":         {`{"type": "click"}`, `{"correct_parts": [0]}`},
+		"one part":           {`{"type": "click", "content": "«a» b"}`, `{"correct_parts": [0]}`},
+		"unclosed":           {`{"type": "click", "content": "«a» «b"}`, `{"correct_parts": [0]}`},
+		"unopened":           {`{"type": "click", "content": "«a» b» «c»"}`, `{"correct_parts": [0]}`},
+		"nested":             {`{"type": "click", "content": "«a «b»» «c»"}`, `{"correct_parts": [0]}`},
+		"empty part":         {`{"type": "click", "content": "«a» «» «c»"}`, `{"correct_parts": [0]}`},
+		"out of range":       {`{"type": "click", "content": "«a» «b»"}`, `{"correct_parts": [2]}`},
+		"blank line":         {`{"type": "click", "content": "a\n\nb"}`, `{"correct_parts": [1]}`},
+		"repeated":           {`{"type": "click", "multiple": true, "content": "a\nb"}`, `{"correct_parts": [1, 1]}`},
+		"several, unflagged": {`{"type": "click", "content": "a\nb\nc"}`, `{"correct_parts": [0, 1]}`},
+		"none correct":       {`{"type": "click", "content": "a\nb"}`, `{"correct_parts": []}`},
+		"wrong key":          {`{"type": "click", "content": "a\nb"}`, `{"correct_index": 0}`},
+		"parts for a choice": {`{"options": ["a", "b"]}`, `{"correct_parts": [0]}`},
+	} {
+		if load(c[0], c[1]).Valid() {
+			t.Errorf("%s: expected a problem", name)
+		}
+	}
+}
+
 func testNamed(t *testing.T, res Result, name string) TestResult {
 	t.Helper()
 	for _, tr := range res.Tests {

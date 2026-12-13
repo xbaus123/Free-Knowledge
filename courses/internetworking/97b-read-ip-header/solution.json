@@ -1,0 +1,67 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "The IHL is 5, counted in 32-bit words: 5 × 4 = 20 bytes. The 4 beside it is the version, for IPv4."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "05 dc is 5 × 256 + 220 = 1500 bytes, as big as fits in a standard Ethernet frame."
+    },
+    {
+      "correct_parts": [
+        6
+      ],
+      "explanation": "Hex 40 is 64. Each router takes away 1, so the 64th router would drop this packet. The 40 00 in the row above is the flags and fragment offset."
+    },
+    {
+      "correct_parts": [
+        7
+      ],
+      "explanation": "The protocol field. 06 is TCP."
+    },
+    {
+      "correct_parts": [
+        10
+      ],
+      "explanation": "cb 00 71 14 is 203.0.113.20. The destination is the last field, after the source."
+    },
+    {
+      "correct_parts": [
+        6,
+        8
+      ],
+      "explanation": "It lowers the TTL by 1. That changes the header, so it has to recompute the header checksum too."
+    },
+    {
+      "correct_parts": [
+        4,
+        5
+      ],
+      "explanation": "The identification says which datagram a fragment came from, and the flags and fragment offset say where it fits. Here the flags say Don't Fragment."
+    },
+    {
+      "correct_parts": [
+        2
+      ],
+      "explanation": "Byte 8, its TTL, is 01. Lowering it gives 0, so the packet is dropped. The fourth packet's TTL is 02, so it makes it through this router."
+    },
+    {
+      "correct_parts": [
+        2,
+        4
+      ],
+      "explanation": "UDP is protocol 17, which is 11 in hex, at byte 9. In the second packet the 11 is at byte 8: that's its TTL, and its protocol is 01, ICMP."
+    },
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "Its flags and offset are 01 72. More Fragments isn't set, so nothing comes after it. The other two start with 2, so they do have more to follow."
+    }
+  ]
+}

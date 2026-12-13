@@ -238,10 +238,17 @@ func ReadFileTree(root string) (map[string]string, error) {
 // QuizQuestion is the public part of a quiz question; answers live in
 // solution.json.
 type QuizQuestion struct {
-	// Type is "" (multiple choice), QuestionTrueFalse, or QuestionWritten.
+	// Type is "" (multiple choice), QuestionTrueFalse, QuestionWritten, or
+	// QuestionClick.
 	Type    string   `json:"type,omitempty"`
 	Prompt  string   `json:"prompt,omitempty"` // empty: the question is in lesson.md
 	Options []string `json:"options,omitempty"`
+	// Content is what a click question's learner clicks on; see Regions.
+	Content string `json:"content,omitempty"`
+	// Language highlights Content as code.
+	Language string `json:"language,omitempty"`
+	// Multiple: the learner selects every right part, not just one.
+	Multiple bool `json:"multiple,omitempty"`
 }
 
 // Quiz question types (multiple choice is the default, "").
@@ -249,6 +256,7 @@ const (
 	QuestionChoice    = "choice"
 	QuestionTrueFalse = "true_false"
 	QuestionWritten   = "written"
+	QuestionClick     = "click"
 )
 
 // TrueFalseOptions are a true/false question's options.
@@ -257,17 +265,29 @@ var TrueFalseOptions = []string{"True", "False"}
 // IsWritten reports whether the learner types the answer.
 func (q QuizQuestion) IsWritten() bool { return q.Type == QuestionWritten }
 
+// IsClick reports whether the learner clicks parts of Content.
+func (q QuizQuestion) IsClick() bool { return q.Type == QuestionClick }
+
 // QuizAnswer is the hidden part of a quiz question.
 type QuizAnswer struct {
 	CorrectIndex int `json:"correct_index"`
 	// AcceptedAnswers are the right answers to a written question.
 	AcceptedAnswers []string `json:"accepted_answers,omitempty"`
-	Explanation     string   `json:"explanation,omitempty"` // shown after a correct answer
+	// CorrectParts are the right parts of a click question, from 0.
+	CorrectParts []int  `json:"correct_parts,omitempty"`
+	Explanation  string `json:"explanation,omitempty"` // shown after a correct answer
 }
 
 // MarshalJSON is how solution.json stores one answer: correct_index for
-// choice questions, accepted_answers for written ones.
+// choice questions, accepted_answers for written ones, correct_parts for
+// click ones.
 func (a QuizAnswer) MarshalJSON() ([]byte, error) {
+	if len(a.CorrectParts) > 0 {
+		return json.Marshal(struct {
+			CorrectParts []int  `json:"correct_parts"`
+			Explanation  string `json:"explanation,omitempty"`
+		}{a.CorrectParts, a.Explanation})
+	}
 	if len(a.AcceptedAnswers) > 0 {
 		return json.Marshal(struct {
 			AcceptedAnswers []string `json:"accepted_answers"`
@@ -570,6 +590,9 @@ func loadLesson(c *Course, id string) (*Lesson, error) {
 				}
 			case QuestionWritten:
 				q.Options = nil
+			case QuestionClick:
+				q.Options = nil
+				q.Content = strings.TrimRight(strings.ReplaceAll(q.Content, "\r\n", "\n"), "\n")
 			default:
 				l.Problems = append(l.Problems, fmt.Sprintf("question %d has unknown type %q", i+1, q.Type))
 			}
@@ -590,6 +613,14 @@ func loadLesson(c *Course, id string) (*Lesson, error) {
 			for i, a := range answers {
 				q := l.Questions[i]
 				switch {
+				case q.IsClick():
+					if a.CorrectParts == nil {
+						l.Problems = append(l.Problems, fmt.Sprintf(`solution.json: click question %d needs "correct_parts"`, i+1))
+					} else if err := q.CheckClick(a.CorrectParts); err != nil {
+						l.Problems = append(l.Problems, fmt.Sprintf("question %d %v", i+1, err))
+					}
+				case a.CorrectParts != nil:
+					l.Problems = append(l.Problems, fmt.Sprintf(`solution.json: question %d isn't a click question, so it can't use "correct_parts"`, i+1))
 				case q.IsWritten() && len(a.AcceptedAnswers) == 0:
 					l.Problems = append(l.Problems, fmt.Sprintf(`solution.json: written question %d needs "accepted_answers"`, i+1))
 				case !q.IsWritten() && a.AcceptedAnswers != nil:
@@ -758,6 +789,7 @@ func ReadQuizAnswers(path string) ([]QuizAnswer, error) {
 	type answer struct {
 		CorrectIndex    *int     `json:"correct_index"`
 		AcceptedAnswers []string `json:"accepted_answers"`
+		CorrectParts    []int    `json:"correct_parts"`
 		Explanation     string   `json:"explanation"`
 	}
 	var sol struct {
@@ -773,6 +805,13 @@ func ReadQuizAnswers(path string) ([]QuizAnswer, error) {
 	}
 	out := make([]QuizAnswer, len(list))
 	for i, a := range list {
+		if a.CorrectParts != nil {
+			if len(a.CorrectParts) == 0 {
+				return nil, fmt.Errorf(`answer %d's "correct_parts" is empty`, i+1)
+			}
+			out[i] = QuizAnswer{CorrectParts: a.CorrectParts, Explanation: a.Explanation}
+			continue
+		}
 		if a.AcceptedAnswers != nil {
 			var accepted []string
 			for _, s := range a.AcceptedAnswers {
@@ -787,7 +826,7 @@ func ReadQuizAnswers(path string) ([]QuizAnswer, error) {
 			continue
 		}
 		if a.CorrectIndex == nil || *a.CorrectIndex < 0 {
-			return nil, fmt.Errorf(`answer %d needs a non-negative "correct_index" (or "accepted_answers")`, i+1)
+			return nil, fmt.Errorf(`answer %d needs a non-negative "correct_index" (or "accepted_answers" or "correct_parts")`, i+1)
 		}
 		out[i] = QuizAnswer{CorrectIndex: *a.CorrectIndex, Explanation: a.Explanation}
 	}

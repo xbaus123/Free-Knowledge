@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { GradeResult, QuizQuestion, QuizResponse, TestResult } from "../../lib/engine";
+import { parseClickContent } from "../../lib/regions";
+import { ClickableText, type PartTone } from "./ClickableText";
 
 interface Props {
   questions: QuizQuestion[];
@@ -25,23 +27,32 @@ interface Props {
 const LETTERS = "ABCDEFGHIJ";
 
 const isWritten = (q: QuizQuestion) => q.type === "written";
-/** Whether a is a usable answer to q (written answers need some text). */
-const answered = (q: QuizQuestion, a: QuizResponse | undefined) => (isWritten(q) ? typeof a === "string" && a.trim() !== "" : typeof a === "number");
+const isClick = (q: QuizQuestion) => q.type === "click";
+/** Whether part i of a click question exists and can be clicked. */
+const clickable = (q: QuizQuestion) => {
+  const { regions } = parseClickContent(q.content ?? "");
+  return (i: unknown) => typeof i === "number" && !!regions[i]?.clickable;
+};
+/** Answers that are built up and then checked, rather than checked on the first choice. */
+const needsCheck = (q: QuizQuestion) => isWritten(q) || (isClick(q) && !!q.multiple);
+/** Whether a is a usable answer to q (written answers need some text, click ones a part). */
+const answered = (q: QuizQuestion, a: QuizResponse | undefined) =>
+  isWritten(q) ? typeof a === "string" && a.trim() !== "" : isClick(q) ? Array.isArray(a) && a.length > 0 : typeof a === "number";
+/** A saved answer, if it still fits the question (which may have changed since). */
+const restore = (q: QuizQuestion, a: QuizResponse | null | undefined): QuizResponse | undefined => {
+  if (isClick(q)) return Array.isArray(a) && a.every(clickable(q)) && (q.multiple || a.length < 2) ? a : undefined;
+  return typeof a === (isWritten(q) ? "string" : "number") ? (a as QuizResponse) : undefined;
+};
 
 export function QuizPanel({ questions, initialAnswers, initialTried, completed, onSubmit, onCheck, onProgress, onNext }: Props) {
   const immediate = !!onCheck;
-  // Saved answers that don't fit the question (it changed type since) are dropped.
-  const [answers, setAnswers] = useState<(QuizResponse | undefined)[]>(() =>
-    questions.map((q, i) => {
-      const a = initialAnswers?.[i];
-      return isWritten(q) ? (typeof a === "string" ? a : undefined) : typeof a === "number" ? a : undefined;
-    }),
-  );
+  const [answers, setAnswers] = useState<(QuizResponse | undefined)[]>(() => questions.map((q, i) => restore(q, initialAnswers?.[i])));
   // Per-question verdicts: from the last submit, or from each check.
   const [verdicts, setVerdicts] = useState<(TestResult | undefined)[]>(() => questions.map(() => undefined));
   // Immediate mode: wrong options already tried, per question.
   const [tried, setTried] = useState<Set<number>[]>(() =>
     questions.map((q, i) => {
+      if (isClick(q)) return new Set(q.multiple ? [] : (initialTried?.[i] ?? []).filter(clickable(q)));
       const valid = (initialTried?.[i] ?? []).filter((o) => Number.isInteger(o) && o >= 0 && o < (q.options?.length ?? 0));
       return new Set(isWritten(q) ? [] : valid);
     }),
@@ -96,8 +107,9 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
       setVerdicts((v) => v.map((x, i) => (i === q ? verdict : x)));
       // A restored wrong answer counts as tried too, so it's crossed out once
       // the learner moves on from it.
-      if (verdict.status !== "pass" && typeof option === "number") {
-        setTried((t) => t.map((s, i) => (i === q ? new Set(s).add(option) : s)));
+      const single = typeof option === "number" ? option : Array.isArray(option) && !questions[q].multiple ? option[0] : undefined;
+      if (verdict.status !== "pass" && single !== undefined) {
+        setTried((t) => t.map((s, i) => (i === q ? new Set(s).add(single) : s)));
         if (!restoring) edited();
       }
     } catch (e) {
@@ -138,9 +150,10 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
     edited();
   };
 
-  const checkWritten = (q: number) => {
+  /** Checks an answer that's built up first (see needsCheck). */
+  const checkBuilt = (q: number) => {
     const a = answers[q];
-    if (!immediate || !answered(questions[q], a) || checking.has(q) || verdicts[q]?.status === "pass") return;
+    if (!immediate || !needsCheck(questions[q]) || !answered(questions[q], a) || checking.has(q) || verdicts[q]?.status === "pass") return;
     check(q, a as QuizResponse);
   };
 
@@ -158,6 +171,29 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
     setPassed(false);
   };
 
+  /** Clicking a part: picks it, or adds or removes it when there are several to find. */
+  const clickPart = (q: number, part: number) => {
+    if (immediate && (verdicts[q]?.status === "pass" || checking.has(q))) return; // locked once right
+    const current = Array.isArray(answers[q]) ? (answers[q] as number[]) : [];
+    const { multiple } = questions[q];
+    const next = !multiple ? [part] : current.includes(part) ? current.filter((p) => p !== part) : [...current, part].sort((a, b) => a - b);
+    setAnswers((a) => a.map((v, i) => (i === q ? next : v)));
+    setVerdicts((v) => v.map((x, i) => (i === q ? undefined : x)));
+    if (!immediate) setPassed(false);
+    edited();
+    if (immediate && !multiple) check(q, next);
+  };
+
+  /** How a click question's part looks. With several to find, a wrong answer doesn't say which part is wrong. */
+  const partTone = (q: number, part: number): PartTone | undefined => {
+    const a = answers[q];
+    if (Array.isArray(a) && a.includes(part)) {
+      const verdict = verdicts[q]?.status;
+      return verdict === "pass" ? "right" : verdict === "fail" && !questions[q].multiple ? "wrong" : "selected";
+    }
+    return tried[q].has(part) ? "tried" : undefined;
+  };
+
   return (
     <div className="h-full overflow-auto bg-zinc-950">
       <form
@@ -165,26 +201,55 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
           e.preventDefault();
           if (!immediate) submit();
         }}
-        className="mx-auto max-w-xl space-y-8 px-6 py-8"
+        className={`mx-auto space-y-8 px-6 py-8 ${questions.some(isClick) ? "max-w-3xl" : "max-w-xl"}`}
       >
         {immediate && (
           <p className="text-sm text-zinc-400">
             Each answer is checked as soon as you choose it
-            {questions.some(isWritten) ? " (or press Enter after typing it)" : ""}. Get every question right to complete the quiz.
+            {questions.some(isWritten) ? " (or press Enter after typing it)" : ""}
+            {questions.some((q) => isClick(q) && q.multiple) ? ", except where you select several parts and then press Check" : ""}. Get every question right to complete the quiz.
           </p>
         )}
         {questions.map((q, qi) => {
           const verdict = verdicts[qi]?.status;
           const locked = immediate && verdict === "pass";
           return (
-            <fieldset key={qi} disabled={locked}>
+            <fieldset key={qi} disabled={locked} className="min-w-0">
               <legend className="mb-3">
                 {multiple && <span className="mb-1 block text-xs font-medium tracking-wide text-zinc-500 uppercase">Question {qi + 1}</span>}
                 <span className={q.prompt ? "font-medium text-zinc-100" : "text-sm font-medium tracking-wide text-zinc-400 uppercase"}>
-                  {q.prompt || (isWritten(q) ? "Type your answer" : "Choose one answer")}
+                  {q.prompt || (isWritten(q) ? "Type your answer" : isClick(q) ? "Click the answer" : "Choose one answer")}
                 </span>
               </legend>
-              {isWritten(q) ? (
+              {isClick(q) ? (
+                <div>
+                  <ClickableText
+                    content={q.content ?? ""}
+                    language={q.language}
+                    label={q.prompt || `Question ${qi + 1}`}
+                    toneOf={(part) => partTone(qi, part)}
+                    onToggle={(part) => clickPart(qi, part)}
+                    locked={locked}
+                  />
+                  {q.multiple && !locked && (
+                    <div className="mt-3 flex items-center gap-3">
+                      {immediate && (
+                        <button
+                          type="button"
+                          onClick={() => checkBuilt(qi)}
+                          disabled={!answered(q, answers[qi]) || checking.has(qi) || verdict === "fail"}
+                          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium hover:bg-indigo-500 disabled:opacity-40"
+                        >
+                          Check
+                        </button>
+                      )}
+                      <span className="text-sm text-zinc-400">
+                        Select every part that fits. {Array.isArray(answers[qi]) ? (answers[qi] as number[]).length : 0} selected.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              ) : isWritten(q) ? (
                 <div className="flex gap-2">
                   <input
                     value={typeof answers[qi] === "string" ? (answers[qi] as string) : ""}
@@ -192,7 +257,7 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && immediate) {
                         e.preventDefault();
-                        checkWritten(qi);
+                        checkBuilt(qi);
                       }
                     }}
                     maxLength={2000}
@@ -211,7 +276,7 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
                   {immediate && !locked && (
                     <button
                       type="button"
-                      onClick={() => checkWritten(qi)}
+                      onClick={() => checkBuilt(qi)}
                       disabled={!answered(q, answers[qi]) || checking.has(qi)}
                       className="rounded-lg bg-indigo-600 px-4 text-sm font-medium hover:bg-indigo-500 disabled:opacity-40"
                     >
@@ -274,7 +339,9 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
               )}
               {verdict === "fail" && (
                 <p className="mt-3 rounded border border-red-900 bg-red-950/40 px-4 py-3 text-sm text-red-200">
-                  Not quite. {isWritten(q) ? "Check your answer and try again." : "Try another answer."}
+                  {isClick(q) && q.multiple
+                    ? verdicts[qi]?.message
+                    : `Not quite. ${isWritten(q) ? "Check your answer and try again." : isClick(q) ? "Try another part." : "Try another answer."}`}
                 </p>
               )}
             </fieldset>

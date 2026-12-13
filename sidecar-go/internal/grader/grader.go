@@ -314,17 +314,22 @@ func gradeSuite(ctx context.Context, l *course.Lesson, suite course.TestSuite, f
 }
 
 // QuizResponse is a learner's answer to one quiz question: an option index
-// (JSON number) for choice and true/false questions, or the typed text (JSON
-// string) for written ones.
+// (JSON number) for choice and true/false questions, the typed text (JSON
+// string) for written ones, or the parts clicked (JSON array of numbers) for
+// click ones.
 type QuizResponse struct {
 	Index  int
 	Text   string
 	IsText bool
+	Parts  []int // nil unless it answers a click question
 }
 
-// Choice and Written build responses.
+// Choice, Written, and Clicked build responses.
 func Choice(i int) QuizResponse     { return QuizResponse{Index: i} }
 func Written(s string) QuizResponse { return QuizResponse{Text: s, IsText: true} }
+func Clicked(parts ...int) QuizResponse {
+	return QuizResponse{Parts: append([]int{}, parts...)}
+}
 
 func (r *QuizResponse) UnmarshalJSON(b []byte) error {
 	var i int
@@ -332,9 +337,14 @@ func (r *QuizResponse) UnmarshalJSON(b []byte) error {
 		*r = Choice(i)
 		return nil
 	}
+	var parts []int
+	if err := json.Unmarshal(b, &parts); err == nil {
+		*r = Clicked(parts...)
+		return nil
+	}
 	var s string
 	if err := json.Unmarshal(b, &s); err != nil {
-		return errors.New("each answer must be an option number or the written text")
+		return errors.New("each answer must be an option number, the written text, or a list of parts")
 	}
 	*r = Written(s)
 	return nil
@@ -343,6 +353,9 @@ func (r *QuizResponse) UnmarshalJSON(b []byte) error {
 func (r QuizResponse) MarshalJSON() ([]byte, error) {
 	if r.IsText {
 		return json.Marshal(r.Text)
+	}
+	if r.Parts != nil {
+		return json.Marshal(r.Parts)
 	}
 	return json.Marshal(r.Index)
 }
@@ -355,6 +368,12 @@ const maxWrittenAnswer = 2000
 func checkResponse(q course.QuizQuestion, key course.QuizAnswer, i int, a QuizResponse) (TestResult, error) {
 	t := TestResult{Name: fmt.Sprintf("Question %d", i+1), Status: StatusPass, Message: key.Explanation}
 	var right bool
+	if q.IsClick() {
+		return checkClick(t, q, key, i, a)
+	}
+	if a.Parts != nil {
+		return TestResult{}, fmt.Errorf("question %d isn't a click question", i+1)
+	}
 	if q.IsWritten() {
 		if !a.IsText {
 			return TestResult{}, fmt.Errorf("question %d needs a written answer", i+1)
@@ -372,6 +391,43 @@ func checkResponse(q course.QuizQuestion, key course.QuizAnswer, i int, a QuizRe
 	if !right {
 		t.Status, t.Message = StatusFail, "Not quite. Try again."
 	}
+	return t, nil
+}
+
+// checkClick grades a click question: the learner must select exactly the
+// right parts. With several to find, a wrong answer says whether anything
+// selected is wrong or some are still missing, but not which.
+func checkClick(t TestResult, q course.QuizQuestion, key course.QuizAnswer, i int, a QuizResponse) (TestResult, error) {
+	if a.Parts == nil {
+		return TestResult{}, fmt.Errorf("question %d needs a list of parts", i+1)
+	}
+	if !q.Multiple && len(a.Parts) > 1 {
+		return TestResult{}, fmt.Errorf("question %d takes one part", i+1)
+	}
+	regions, err := q.Regions()
+	if err != nil {
+		return TestResult{}, fmt.Errorf("question %d %w", i+1, err)
+	}
+	selected := map[int]bool{}
+	extra := false
+	for _, p := range a.Parts {
+		if p < 0 || p >= len(regions) || regions[p] == "" {
+			return TestResult{}, fmt.Errorf("question %d has no part %d to click", i+1, p)
+		}
+		selected[p] = true
+		extra = extra || !slices.Contains(key.CorrectParts, p)
+	}
+	switch {
+	case !extra && len(selected) == len(key.CorrectParts):
+		return t, nil
+	case !q.Multiple || len(selected) == 0:
+		t.Message = "Not quite. Try again."
+	case extra:
+		t.Message = "Not quite. Something you selected doesn't belong."
+	default:
+		t.Message = "Right so far, but there's more to find."
+	}
+	t.Status = StatusFail
 	return t, nil
 }
 

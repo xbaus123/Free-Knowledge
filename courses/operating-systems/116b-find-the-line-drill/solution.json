@@ -1,0 +1,56 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        6
+      ],
+      "explanation": "open() returns the file descriptor, and the program keeps it in fd for every later call."
+    },
+    {
+      "correct_parts": [
+        2
+      ],
+      "explanation": "unistd.h declares read(), along with write() and close()."
+    },
+    {
+      "correct_parts": [
+        8
+      ],
+      "explanation": "printf() formats the text in user mode. The library then makes the write() system call for you."
+    },
+    {
+      "correct_parts": [
+        13
+      ],
+      "explanation": "read() returns 0 at end of file, so n > 0 is false and the loop stops."
+    },
+    {
+      "correct_parts": [
+        6,
+        12,
+        14,
+        15,
+        17
+      ],
+      "explanation": "One open(), two read()s, a write(), and a close(). The read() and write() in the loop run once for every 100 bytes."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "It always writes 100 bytes, even when read() returned fewer. The rest of buf holds leftovers. It should write n bytes."
+    },
+    {
+      "correct_parts": [
+        4
+      ],
+      "explanation": "count must never be bigger than the buffer. This lets the OS put 200 bytes into a space of 100."
+    },
+    {
+      "correct_parts": [
+        2
+      ],
+      "explanation": "At end of file read() returns 0, and 0 >= 0 is true, so the loop goes round forever. It should be n > 0."
+    }
+  ]
+}

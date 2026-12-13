@@ -124,6 +124,19 @@ A single question can use a shorter form instead: `"options": [...]` in `config.
 
 Add `"immediate_feedback": true` to check each answer as soon as the learner picks it (through the lesson's `check` endpoint, `{"question": 0, "answer": 1}`), instead of all at once on submit. A question locks once it's answered correctly, and the quiz completes when every question is right. The Studio's quiz editor has a checkbox for it. Every quiz in the System Design course uses it.
 
+**Click questions** ask the learner to click the right part of some text or code: a field in a packet, or the line with the bug. Put the text in `content` and wrap each clickable part in `«…»`. Without any marks, every line is clickable. `language` adds syntax highlighting:
+
+```json
+// config.json
+{ "type": "click", "prompt": "Click the destination port.", "content": "«c7 38» «00 50» «00 05»" }
+{ "type": "click", "prompt": "Select every system call.", "multiple": true, "language": "c", "content": "int fd = open(name, 0);\nprintf(\"hi\");\nclose(fd);" }
+// solution.json
+{ "correct_parts": [1], "explanation": "00 50 is port 80." }
+{ "correct_parts": [0, 2] }
+```
+
+`correct_parts` counts from 0: marked parts in reading order, or lines (blank ones included, though they can't be clicked). With `"multiple": true`, learners select every right part and then press **Check**; a wrong answer tells them whether something doesn't belong or there's more to find, but not which part. Learners' answers are sent as a list, such as `{"answers": [[1], [0, 2]]}`. Mark some plausible wrong parts too, or the marks give the answer away.
+
 ### System design lessons
 
 Set `"type": "system-design"` in a lesson's `config.json`, with `maxLatencyMs` as the p99 target. Instead of code files, the lesson has `starter.json` (the diagram learners start from) and `solution.json` (a reference design that must pass). Both are React Flow graphs of nodes and edges. **Simulate Traffic** sends 1,000 requests over one second through the learner's diagram by default. An optional `"simulation"` object in `config.json` sets up a richer scenario: `palette` (which node types the canvas offers: `client`, `cdn`, `rateLimiter`, `loadBalancer`, `server`, `cache`, `database`, `replica`, `queue`, `searchIndex`, `lock`, `schemaRegistry`), `traffic` (request count, read/write/static mix, keys, read-your-writes follow-ups, spikes, client app versions, write fan-out cost), graded `faults` (crashes and cut connections), a rolling deploy with a `schema` to evolve, and `goals` (stale reads, failed requests, write latency, queue wait, required node types). `"kind": "fencing"` runs the distributed lock scenario instead. The Studio edits it on the lesson's Simulation tab; `sidecar-go/internal/simulator/scenario.go` documents every field. Grading is by behavior (overloaded servers, p99 latency, unanswered requests), so any design with enough capacity passes. Add `"max_budget": 95` to cap the monthly cost; the engine prices each node (Load Balancer $20, Server $10 plus $10 per connection-pool slot past 4, Database $50 plus $40 for a replica) and fails designs over budget. `GET /simulate/catalog` lists the prices.

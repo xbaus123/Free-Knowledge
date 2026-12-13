@@ -120,6 +120,7 @@
     "114-check-the-read-api",
     "115-syscall-implementation",
     "116-check-syscall-implementation",
+    "116b-find-the-line-drill",
     "117-parameter-passing",
     "118-check-parameter-passing",
     "119-syscall-table-python",
