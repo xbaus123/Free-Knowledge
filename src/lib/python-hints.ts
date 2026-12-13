@@ -3,64 +3,20 @@
 // this reads the `def`s in the open file, plus a list of common built-ins.
 // It's a text scan, not a type checker: when it can't tell, it shows nothing.
 
-export interface PythonSignature {
-  /** e.g. "ip_to_bytes" or "Stack.push" */
-  name: string;
-  params: string[];
-  /** e.g. " -> bytes", or "" */
-  returns: string;
-  doc: string;
-}
+import { blank, closingBracket, COMMENT, enclosingCall, parseLibrary, splitParams, STRING, type Call, type CallSyntax, type Hint, type Signature } from "./hints";
 
-export interface PythonHint {
-  signatures: PythonSignature[];
-  /** Index of the argument being typed, or -1 if it matches no parameter. */
-  activeParameter: (signature: PythonSignature) => number;
-}
-
-interface Definition extends PythonSignature {
+interface Definition extends Signature {
   fn: string;
   /** The class a method belongs to. */
   owner?: string;
 }
 
-// Same-length stand-ins, so offsets in masked code match the original.
-const STRING = "\u0001";
-const COMMENT = "\u0002";
-
 /** Blanks out strings and comments so their brackets and commas don't count. */
 function mask(code: string): string {
   return code.replace(
     /#[^\r\n]*|("""|''')(?:\\[\s\S]|(?!\1)[\s\S])*(?:\1|$)|"(?:\\[\s\S]|[^"\\\r\n])*"?|'(?:\\[\s\S]|[^'\\\r\n])*'?/g,
-    (m) => m.replace(/[^\r\n]/g, m[0] === "#" ? COMMENT : STRING),
+    (m) => blank(m, m[0] === "#" ? COMMENT : STRING),
   );
-}
-
-/** Offset of the bracket closing the one at `open`, or -1. */
-function closingBracket(masked: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < masked.length; i++) {
-    if ("([{".includes(masked[i])) depth++;
-    else if (")]}".includes(masked[i]) && --depth === 0) return i;
-  }
-  return -1;
-}
-
-function splitParams(code: string, masked: string, start: number, end: number): string[] {
-  const params: string[] = [];
-  let depth = 0;
-  let current = "";
-  for (let i = start; i < end; i++) {
-    const c = masked[i];
-    if ("([{".includes(c)) depth++;
-    else if (")]}".includes(c)) depth--;
-    if (c === "," && depth === 0) {
-      params.push(current);
-      current = "";
-    } else if (c !== COMMENT) current += code[i];
-  }
-  params.push(current);
-  return params.map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean);
 }
 
 /** The docstring's first paragraph, if the body at `start` opens with one. */
@@ -103,7 +59,7 @@ function definitions(code: string, masked: string): Definition[] {
 }
 
 // One per line: signature, then what it does.
-const BUILTINS = new Map(
+const BUILTINS = parseLibrary(
   `abs(x) | The absolute value of a number.
 all(iterable) | True if every item is true.
 any(iterable) | True if at least one item is true.
@@ -151,72 +107,23 @@ str(object='') | The object as text.
 sum(iterable, /, start=0) | Adds the items to start.
 tuple(iterable=()) | A new tuple.
 type(obj) | The object's type.
-zip(*iterables, strict=False) | Groups items that share a position.`
-    .split("\n")
-    .map((line): [string, PythonSignature] => {
-      const [signature, doc] = line.split(" | ");
-      const open = signature.indexOf("(");
-      const name = signature.slice(0, open);
-      const params = splitParams(signature, mask(signature), open + 1, signature.length - 1);
-      return [name, { name, params, returns: "", doc }];
-    }),
+zip(*iterables, strict=False) | Groups items that share a position.`,
+  mask,
 );
 // range's parameters depend on how many you pass.
-const RANGE: PythonSignature[] = [["stop"], ["start", "stop", "step=1"]].map((params) => ({
+const RANGE: Signature[] = [["stop"], ["start", "stop", "step=1"]].map((params) => ({
   name: "range",
   params,
   returns: "",
   doc: "Counts from start (0 if omitted) up to, but not including, stop.",
 }));
 
-const KEYWORDS = new Set("and as assert await del elif else except for from if import in is lambda not or raise return while with yield".split(" "));
-// A line starting with one of these can't continue an unclosed call above it.
-const STATEMENT = /^[ \t]*(?:def|class|return|raise|import|from|while|with|try|except|finally|elif|pass|break|continue|del|assert|global|nonlocal|@)/;
-
-interface Call {
-  /** Offset of the "(". */
-  open: number;
-  /** Text before the function's name, e.g. "self", or undefined if none. */
-  receiver?: string;
-  fn: string;
-  /** Commas between the "(" and the cursor. */
-  commas: number;
-  /** The argument being typed, up to the cursor. */
-  argument: string;
-}
-
-/** The innermost call whose parentheses contain the cursor. */
-function enclosingCall(masked: string, offset: number): Call | undefined {
-  if (masked[offset - 1] === COMMENT) return;
-  let depth = 0;
-  let commas = 0;
-  let argStart = -1;
-  for (let i = offset - 1; i >= 0; i--) {
-    const c = masked[i];
-    if (c === "\n" && STATEMENT.test(masked.slice(i + 1, offset))) return;
-    if (")]}".includes(c)) depth++;
-    else if (c === "," && depth === 0) {
-      if (argStart < 0) argStart = i + 1;
-      commas++;
-    } else if ("([{".includes(c)) {
-      if (depth > 0) {
-        depth--;
-        continue;
-      }
-      if (c === "(") {
-        const line = masked.slice(masked.lastIndexOf("\n", i) + 1, i);
-        const m = /(?:([\w\])\u0001]*)[ \t]*\.[ \t]*)?([A-Za-z_]\w*)[ \t]*$/.exec(line);
-        if (m && /\b(?:def|class)[ \t]+$/.test(line.slice(0, m.index))) return;
-        if (m && !KEYWORDS.has(m[2])) {
-          return { open: i, receiver: m[1], fn: m[2], commas, argument: masked.slice(argStart < 0 ? i + 1 : argStart, offset) };
-        }
-      }
-      // A tuple, list, or grouping: its commas aren't the call's.
-      commas = 0;
-      argStart = -1;
-    }
-  }
-}
+const SYNTAX: CallSyntax = {
+  callee: /(?:([\w\])\u0001]*)[ \t]*(\.)[ \t]*)?([A-Za-z_]\w*)[ \t]*$/,
+  keywords: new Set("and as assert await del elif else except for from if import in is lambda not or raise return while with yield".split(" ")),
+  statement: /^[ \t]*(?:(?:def|class|return|raise|import|from|while|with|try|except|finally|elif|pass|break|continue|del|assert|global|nonlocal)\b|@)/,
+  declares: (before) => /\b(?:def|class)[ \t]+$/.test(before),
+};
 
 /** The class whose body contains `offset`, for `self.method(`. */
 function enclosingClass(masked: string, offset: number): string | undefined {
@@ -230,7 +137,7 @@ function enclosingClass(masked: string, offset: number): string | undefined {
   }
 }
 
-function resolve(call: Call, defs: Definition[], masked: string): PythonSignature[] {
+function resolve(call: Call, defs: Definition[], masked: string): Signature[] {
   const { fn, receiver } = call;
   if (receiver === undefined) {
     const own = defs.filter((d) => (d.owner ? d.fn === "__init__" && d.owner === fn : d.fn === fn));
@@ -263,9 +170,9 @@ function activeParameter(params: string[], call: Call): number {
 }
 
 /** What to show for a cursor at `offset`, or undefined if it's not in a known call. */
-export function pythonHint(code: string, offset: number): PythonHint | undefined {
+export function pythonHint(code: string, offset: number): Hint | undefined {
   const masked = mask(code);
-  const call = enclosingCall(masked, offset);
+  const call = enclosingCall(masked, offset, SYNTAX);
   if (!call) return;
   const signatures = resolve(call, definitions(code, masked), masked);
   if (!signatures.length) return;
