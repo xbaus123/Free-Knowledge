@@ -1,5 +1,6 @@
 {
   "title": "Encapsulation: Building a Frame by Hand",
+  "optional": true,
   "language": "python",
   "timeoutMs": 10000,
   "capabilities": { "scratchpad": true }

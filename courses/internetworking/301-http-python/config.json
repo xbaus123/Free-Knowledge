@@ -1,5 +1,6 @@
 {
   "title": "An HTTP Toolkit in Python",
+  "optional": true,
   "language": "python",
   "timeoutMs": 10000,
   "capabilities": {

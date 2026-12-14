@@ -14,7 +14,7 @@ Here's the layout again, with the position of each field. Positions count from 0
 | 14 onward | Data, 46 to 1500 bytes, including any padding |
 | Last 4 | FCS |
 
-Unlike the practice frame you built in chapter 1, a real Ethernet II header has no length field: those two bytes are the EtherType. The preamble isn't shown, because it isn't part of the frame.
+Unlike the practice frame in chapter 1, a real Ethernet II header has no length field: those two bytes are the EtherType. The preamble isn't shown, because it isn't part of the frame.
 
 A field can start on one row and end on the next. It's still one part, and clicking either half selects all of it.
 

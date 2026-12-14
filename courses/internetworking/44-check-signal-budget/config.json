@@ -34,7 +34,7 @@
       "prompt": "How many seconds does a 250,000,000-byte file take over a 1000 Mbps link, at best? (a number)"
     },
     {
-      "prompt": "Why does choose_medium ignore UTP when noisy is True?",
+      "prompt": "Why is UTP a poor choice next to noisy machinery?",
       "options": [
         "UTP can't carry 1 Gbps",
         "UTP can't reach 100 m",
@@ -43,12 +43,12 @@
       ]
     },
     {
-      "prompt": "Using the starter's catalog, what does choose_medium pick for a quiet 300 m run at 1000 Mbps?",
+      "prompt": "Which kind of fiber is the usual choice for a 300 m run inside a building?",
       "options": [
         "Single-mode fiber",
         "Multimode fiber",
-        "Broadband coax",
-        "UTP Cat 6"
+        "Either one, because they cost the same",
+        "Neither, because fiber stops at 100 m"
       ]
     }
   ]

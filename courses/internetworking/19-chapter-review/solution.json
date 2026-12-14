@@ -46,7 +46,7 @@
     },
     {
       "correct_index": 2,
-      "explanation": "The FCS is a checksum (CRC-32 for Ethernet) over the whole frame. If a bit was flipped on the wire, the receiver's checksum won't match and the frame is dropped. You built this in the encapsulation exercise."
+      "explanation": "The FCS is a checksum (CRC-32 for Ethernet) over the whole frame. If a bit was flipped on the wire, the receiver's checksum won't match and the frame is dropped."
     },
     {
       "correct_index": 3,

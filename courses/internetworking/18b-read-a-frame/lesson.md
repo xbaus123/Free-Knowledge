@@ -2,9 +2,9 @@
 
 *Chapter 1 · Intro to Networks.*
 
-You've built a frame. Now read one that somebody else built. These are the raw bytes of a single frame, in hex, with nothing to tell you which is which except the order they come in.
+You've seen how a frame is put together. Now take one apart. These are the raw bytes of a single frame, in hex, with nothing to tell you which is which except the order they come in.
 
-It uses the same format as the encapsulation exercise. The number in brackets is each field's size in bytes:
+It uses the practice format from the encapsulation reading. The number in brackets is each field's size in bytes:
 
 ```
 Frame:    | dst MAC (6) | src MAC (6) | payload length (2) | packet ... | FCS (4) |

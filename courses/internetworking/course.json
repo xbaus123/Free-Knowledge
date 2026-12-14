@@ -1,6 +1,6 @@
 {
   "title": "Internetworking",
-  "description": "How the Internet actually works, layer by layer. Starts with where the Internet came from and the OSI and TCP/IP models, then works up the stack: topologies and transmission media, Ethernet frames and switching, IP addressing and subnetting, ARP and ICMP, TCP and UDP, routing, DNS and mail, the upper layers, resilience, and wireless and IoT. Readings explain each layer, Python exercises have you build the pieces (frames, checksums, subnet calculators, routing tables), short quizzes (multiple choice, true or false, and typed answers) follow every reading, with drills and a review to close each chapter. The course ends by following one click through the whole stack, then a final review that covers every chapter. Along the way you follow packets across a network map, make every decision as a switch, router, DNS resolver and firewall, and solve problems from packet captures. Optional labs have you repair real broken networks on your own computer, and need Docker. Other optional activities help you explore your own network. The exercises assume basic Python: variables, functions, and string slicing.",
+  "description": "How the Internet actually works, layer by layer. Starts with where the Internet came from and the OSI and TCP/IP models, then works up the stack: topologies and transmission media, Ethernet frames and switching, IP addressing and subnetting, ARP and ICMP, TCP and UDP, routing, DNS and mail, the upper layers, resilience, and wireless and IoT. Readings explain each layer, and short quizzes (multiple choice, true or false, and typed answers) follow every reading, with drills and a review to close each chapter. The course ends by following one click through the whole stack, then a final review that covers every chapter. Along the way you follow packets across a network map, make every decision as a switch, router, DNS resolver and firewall, and solve problems from packet captures. Optional labs have you repair real broken networks on your own computer, and need Docker. Other optional activities help you explore your own network. Optional Python exercises have you build the pieces yourself (frames, checksums, subnet calculators, routing tables). They assume basic Python: variables, functions, and string slicing. You can finish the course without writing any code.",
   "author": "FreeKnowledge contributors",
   "version": "0.1.0",
   "bookmarks": true,
@@ -26,6 +26,7 @@
     "16c-check-three-addresses",
     "16d-bytes-and-hex",
     "16e-check-bytes-and-hex",
+    "16h-encapsulation",
     "16f-python-for-packets",
     "16g-check-python-for-packets",
     "17-encapsulation",

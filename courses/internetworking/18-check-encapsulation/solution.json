@@ -39,15 +39,15 @@
         "big",
         "bigendian"
       ],
-      "explanation": "Most significant byte first. That's what the ! in struct.pack(\"!HH\", …) asks for."
+      "explanation": "Most significant byte first. Internet protocols all send numbers this way."
     },
     {
       "accepted_answers": [
-        "4",
-        "four",
-        "4 bytes"
+        "6",
+        "six",
+        "6 bytes"
       ],
-      "explanation": "H is a 2-byte unsigned number, and there are two of them."
+      "explanation": "Source port (2) + destination port (2) + data length (2) = 6."
     },
     {
       "accepted_answers": [

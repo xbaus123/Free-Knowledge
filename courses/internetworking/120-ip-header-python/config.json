@@ -1,5 +1,6 @@
 {
   "title": "IP Headers in Python",
+  "optional": true,
   "language": "python",
   "timeoutMs": 10000,
   "capabilities": { "scratchpad": true }

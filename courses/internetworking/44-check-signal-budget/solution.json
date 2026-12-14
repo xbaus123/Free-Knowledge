@@ -29,7 +29,7 @@
     },
     {
       "correct_index": 1,
-      "explanation": "It fits exactly in one segment, so it needs none. Your repeaters_needed handles this edge case."
+      "explanation": "It fits exactly in one segment, so it needs none. Repeaters only go between segments."
     },
     {
       "accepted_answers": [
@@ -43,11 +43,11 @@
     },
     {
       "correct_index": 2,
-      "explanation": "In the catalog, UTP is the only cable that isn't emi_resistant."
+      "explanation": "Shielded twisted pair, coax and fiber all cope better with electrical noise."
     },
     {
-      "correct_index": 2,
-      "explanation": "Twisted pair stops at 100 m. Coax, multimode, and single-mode all qualify, and coax is cheapest per meter."
+      "correct_index": 1,
+      "explanation": "Multimode reaches a few hundred meters with cheaper light sources. Single-mode would work, but it's meant for much longer links. The 100 m limit is for twisted pair."
     }
   ]
 }

@@ -1,6 +1,7 @@
 {
   "type": "quiz",
   "title": "Check: Python for Packets",
+  "optional": true,
   "immediate_feedback": true,
   "save_progress": true,
   "questions": [

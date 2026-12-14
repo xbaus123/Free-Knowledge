@@ -49,11 +49,11 @@
     },
     {
       "type": "written",
-      "prompt": "How many bytes does struct.pack(\"!HH\", 80, 443) produce? (a number)"
+      "prompt": "In the practice format, how many bytes does the transport layer add in front of the data? (a number)"
     },
     {
       "type": "written",
-      "prompt": "In the exercise's frame format, how many bytes does the link layer add around a packet, counting header and trailer? (a number)"
+      "prompt": "In the practice format, how many bytes does the link layer add around a packet, counting header and trailer? (a number)"
     },
     {
       "prompt": "The receiver's network layer reads the packet header. What does it do with the segment header and data after it?",

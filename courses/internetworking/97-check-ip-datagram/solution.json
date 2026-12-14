@@ -29,7 +29,7 @@
     },
     {
       "correct_index": 0,
-      "explanation": "Changing any header field changes the checksum. You'll do exactly this in the Python exercise later in the chapter."
+      "explanation": "Changing any header field changes the checksum. An optional Python exercise later in the chapter does exactly this."
     },
     {
       "accepted_answers": [

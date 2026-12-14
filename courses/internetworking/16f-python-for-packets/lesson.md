@@ -2,11 +2,11 @@
 
 *Chapter 1 · Intro to Networks.*
 
-The next lesson is the first coding exercise, in Python. This reading covers the Python it uses. There's nothing to write yet, just examples to follow.
+The Python exercises in this course are **optional**: you can finish the course without them. If you'd like to try them, this reading covers the Python that the first one uses. There's nothing to write yet, just examples to follow.
 
 ## What you should already know
 
-This course doesn't teach Python from the beginning. You'll need:
+This course doesn't teach Python from the beginning. For the exercises, you'll need:
 
 - **Variables and functions**: `def`, parameters, and `return`.
 - **Strings and slicing**: picking out part of a string, like `name[0:3]`.
