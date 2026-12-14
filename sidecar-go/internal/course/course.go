@@ -129,6 +129,8 @@ type lessonConfig struct {
 	// goals, and the node types its canvas offers (see simulator.Scenario).
 	Simulation json.RawMessage `json:"simulation"`
 	Questions  []QuizQuestion  `json:"questions"` // quiz
+	// Diagram turns a quiz into a journey across a network map.
+	Diagram *Diagram `json:"diagram"`
 	// ImmediateFeedback checks each quiz answer as soon as it's chosen.
 	ImmediateFeedback bool `json:"immediate_feedback"`
 	// SaveProgress keeps a quiz's answers as they're chosen, before submit.
@@ -249,6 +251,13 @@ type QuizQuestion struct {
 	Language string `json:"language,omitempty"`
 	// Multiple: the learner selects every right part, not just one.
 	Multiple bool `json:"multiple,omitempty"`
+	// OnDiagram: the parts of a click question are the devices on the quiz's
+	// diagram, in order, instead of parts of Content.
+	OnDiagram bool `json:"on_diagram,omitempty"`
+	// Scene is where the packet is during this question; see Diagram.
+	Scene *Scene `json:"scene,omitempty"`
+
+	devices []string // the diagram's device names; see Bind
 }
 
 // Quiz question types (multiple choice is the default, "").
@@ -373,6 +382,8 @@ type Lesson struct {
 	// Simulation is the raw scenario (system design); see DesignOptions.
 	Simulation json.RawMessage `json:"simulation,omitempty"`
 	Questions  []QuizQuestion  `json:"questions,omitempty"`
+	// Diagram: the quiz is a journey, shown one question at a time.
+	Diagram *Diagram `json:"diagram,omitempty"`
 	// ImmediateFeedback: quiz answers are checked one at a time as they're
 	// chosen, instead of all together on submit.
 	ImmediateFeedback bool `json:"immediateFeedback,omitempty"`
@@ -518,6 +529,7 @@ func loadLesson(c *Course, id string) (*Lesson, error) {
 			l.Title, l.TimeoutMs, l.MaxLatencyMs, l.Questions = cfg.Title, cfg.TimeoutMs, cfg.MaxLatencyMs, cfg.Questions
 			l.Capabilities, l.MaxBudget, l.Simulation = cfg.Capabilities, cfg.MaxBudget, cfg.Simulation
 			l.ImmediateFeedback, l.SaveProgress = cfg.ImmediateFeedback, cfg.SaveProgress
+			l.Diagram = cfg.Diagram
 			l.Docker, l.Optional = cfg.Docker, cfg.Optional
 			if len(l.Questions) == 0 && len(cfg.Options) > 0 {
 				l.Questions = []QuizQuestion{{Options: cfg.Options}}
@@ -574,8 +586,18 @@ func loadLesson(c *Course, id string) (*Lesson, error) {
 		if len(l.Questions) == 0 {
 			l.Problems = append(l.Problems, `quiz needs "questions" (or "options") in config.json`)
 		}
+		if l.Diagram != nil {
+			// Steps unlock one at a time, so each answer is checked by itself.
+			l.ImmediateFeedback = true
+			if err := l.Diagram.Validate(); err != nil {
+				l.Problems = append(l.Problems, "config.json: "+err.Error())
+			}
+		}
 		for i := range l.Questions {
 			q := &l.Questions[i]
+			if err := q.Bind(l.Diagram); err != nil {
+				l.Problems = append(l.Problems, fmt.Sprintf("question %d %v", i+1, err))
+			}
 			switch q.Type {
 			case "", QuestionChoice:
 				q.Type = ""

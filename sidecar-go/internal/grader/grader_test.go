@@ -392,6 +392,33 @@ func TestClickQuestions(t *testing.T) {
 		}
 	}
 
+	// Questions answered on the quiz's diagram.
+	write(filepath.Join(lesson, "config.json"), `{"type": "quiz",
+		"diagram": {"nodes": [{"id": "a", "label": "Laptop", "x": 0, "y": 0}, {"id": "b", "label": "Router", "x": 50, "y": 0}], "links": [["a", "b"]]},
+		"questions": [{"type": "click", "on_diagram": true, "scene": {"at": "a"}}]}`)
+	write(filepath.Join(lesson, "solution.json"), `{"answers": [{"correct_parts": [1]}]}`)
+	j, err := course.NewStore([]course.Root{{Path: dir, Source: "test"}}).Lesson("c", "q")
+	if err != nil || !j.Valid() || !j.ImmediateFeedback {
+		t.Fatalf("journey: %+v %v", j, err)
+	}
+	if r, err := CheckAnswer(j, 0, Clicked(1)); err != nil || r.Status != StatusPass {
+		t.Errorf("right device: %+v %v", r, err)
+	}
+	if r, err := CheckAnswer(j, 0, Clicked(0)); err != nil || r.Status != StatusFail {
+		t.Errorf("wrong device: %+v %v", r, err)
+	}
+	if _, err := CheckAnswer(j, 0, Clicked(2)); err == nil {
+		t.Error("a device that isn't there should be refused")
+	}
+	for name, c := range map[string]string{
+		"on_diagram without one": `{"type": "click", "on_diagram": true}`,
+		"scene without diagram":  `{"type": "click", "content": "a\nb", "scene": {"at": "a"}}`,
+	} {
+		if load(c, `{"correct_parts": [0]}`).Valid() {
+			t.Errorf("%s: expected a problem", name)
+		}
+	}
+
 	// Answers survive the trip to the client and back.
 	var back []QuizResponse
 	b, _ := json.Marshal([]QuizResponse{Clicked(3, 0), Clicked(), Choice(2), Written("x")})

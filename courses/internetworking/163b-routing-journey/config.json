@@ -1,0 +1,308 @@
+{
+  "type": "quiz",
+  "title": "Packet Journey: Which Route?",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "diagram": {
+    "nodes": [
+      {
+        "id": "laptop",
+        "label": "Laptop",
+        "kind": "laptop",
+        "x": 0,
+        "y": 50,
+        "detail": "10.1.0.5"
+      },
+      {
+        "id": "r1",
+        "label": "R1",
+        "kind": "router",
+        "x": 25,
+        "y": 50
+      },
+      {
+        "id": "r2",
+        "label": "R2",
+        "kind": "router",
+        "x": 50,
+        "y": 5
+      },
+      {
+        "id": "r3",
+        "label": "R3",
+        "kind": "router",
+        "x": 50,
+        "y": 95
+      },
+      {
+        "id": "r4",
+        "label": "R4",
+        "kind": "router",
+        "x": 75,
+        "y": 50
+      },
+      {
+        "id": "server",
+        "label": "Server",
+        "kind": "server",
+        "x": 100,
+        "y": 50,
+        "detail": "10.2.8.40"
+      },
+      {
+        "id": "net",
+        "label": "Internet",
+        "kind": "cloud",
+        "x": 90,
+        "y": 0
+      }
+    ],
+    "links": [
+      [
+        "laptop",
+        "r1"
+      ],
+      [
+        "r1",
+        "r2"
+      ],
+      [
+        "r1",
+        "r3"
+      ],
+      [
+        "r2",
+        "r3"
+      ],
+      [
+        "r2",
+        "r4"
+      ],
+      [
+        "r3",
+        "r4"
+      ],
+      [
+        "r4",
+        "server"
+      ],
+      [
+        "r2",
+        "net"
+      ]
+    ]
+  },
+  "questions": [
+    {
+      "type": "click",
+      "prompt": "This is R1's forwarding table. Select every row that matches 10.2.8.40.",
+      "content": "Destination  Next hop\n«10.1.0.0/24  directly connected»\n«10.2.0.0/16  R2»\n«10.2.8.0/22  R3»\n«0.0.0.0/0    R2»",
+      "multiple": true,
+      "scene": {
+        "at": "r1",
+        "note": "Packet 1. The laptop sends a packet to the server, and it arrives at R1.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.8.40"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Three rows match. Click the one R1 uses.",
+      "content": "Destination  Next hop\n«10.1.0.0/24  directly connected»\n«10.2.0.0/16  R2»\n«10.2.8.0/22  R3»\n«0.0.0.0/0    R2»"
+    },
+    {
+      "type": "click",
+      "prompt": "Click the device that gets the packet next.",
+      "on_diagram": true
+    },
+    {
+      "type": "click",
+      "prompt": "This is R3's table. Click the row it uses.",
+      "content": "Destination   Next hop\n«10.2.8.0/24   R4»\n«10.2.8.64/26  R2»\n«0.0.0.0/0     R1»",
+      "scene": {
+        "at": "r3",
+        "note": "The packet arrives at R3, which makes its own decision from its own table.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.8.40"
+          },
+          {
+            "name": "TTL",
+            "value": "63"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "This is R4's table. Click the row it uses.",
+      "content": "Destination  Next hop\n«10.2.8.0/24  directly connected»\n«0.0.0.0/0    R2»",
+      "scene": {
+        "at": "r4",
+        "note": "The packet arrives at R4.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.8.40"
+          },
+          {
+            "name": "TTL",
+            "value": "62"
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "What does R4 do with the packet now?",
+      "options": [
+        "Uses ARP to find the server's MAC address, and delivers it",
+        "Sends it to the default route",
+        "Sends it back to R3 to confirm",
+        "Drops it, because there's no next hop"
+      ]
+    },
+    {
+      "type": "click",
+      "prompt": "Packet 2 is going to a website. Select every row in R1's table that matches 198.51.100.7.",
+      "content": "Destination  Next hop\n«10.1.0.0/24  directly connected»\n«10.2.0.0/16  R2»\n«10.2.8.0/22  R3»\n«0.0.0.0/0    R2»",
+      "multiple": true,
+      "scene": {
+        "at": "r1",
+        "new_packet": true,
+        "note": "Packet 2. The laptop opens a website at 198.51.100.7, and the packet arrives at R1.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "198.51.100.7"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "R2 has no specific route to 198.51.100.7 either. Click the device that its default route should point to.",
+      "on_diagram": true,
+      "scene": {
+        "at": "r2",
+        "note": "Packet 2 arrives at R2. R2 is the router with the Internet connection.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "198.51.100.7"
+          },
+          {
+            "name": "TTL",
+            "value": "63"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Packet 3 has a mistyped address: 10.2.200.9. No such network exists. Click the row R2 uses for it.",
+      "content": "Destination  Next hop\n«10.1.0.0/24  R1»\n«10.2.0.0/16  R4»\n«0.0.0.0/0    Internet»",
+      "scene": {
+        "at": "r2",
+        "new_packet": true,
+        "note": "Packet 3. The laptop sends a packet to 10.2.200.9. R1 matched it to 10.2.0.0/16 and sent it to R2.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.200.9"
+          },
+          {
+            "name": "TTL",
+            "value": "63"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "R4 has two routes: 10.2.8.0/24, directly connected, and a default route to R2. Click the device R4 sends packet 3 to.",
+      "on_diagram": true,
+      "scene": {
+        "at": "r4",
+        "note": "Packet 3 arrives at R4.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.200.9"
+          },
+          {
+            "name": "TTL",
+            "value": "62"
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "R2 sends it to R4 again, and R4 sends it back again. How does this end?",
+      "options": [
+        "R2 notices the repeat and drops it",
+        "It circles forever",
+        "The TTL reaches 0, and a router drops it",
+        "The server answers it"
+      ],
+      "scene": {
+        "at": "r2",
+        "note": "Packet 3 is back at R2.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.200.9"
+          },
+          {
+            "name": "TTL",
+            "value": "61"
+          }
+        ]
+      }
+    }
+  ]
+}

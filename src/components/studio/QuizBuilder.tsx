@@ -1,12 +1,18 @@
 import { useRef } from "react";
 import { CLICK_LANGUAGES, CLOSE, OPEN, parseClickContent, remapParts } from "../../lib/regions";
+import type { Diagram } from "../../lib/engine";
 import type { QuestionSource, QuestionType } from "../../lib/studio";
 import { ClickableText } from "../quiz/ClickableText";
+import { NetworkDiagram } from "../quiz/NetworkDiagram";
+import { DiagramEditor, SceneEditor } from "./DiagramEditor";
 import { inputClass } from "./StudioHome";
 
 interface Props {
   questions: QuestionSource[];
+  diagram?: Diagram;
   onChange: (questions: QuestionSource[]) => void;
+  /** Changes the map, along with any questions that refer to it. */
+  onDiagramChange: (patch: { diagram: Diagram | undefined; questions?: QuestionSource[] }) => void;
 }
 
 const LETTERS = "ABCDEFGHIJ";
@@ -51,7 +57,7 @@ function retype(q: QuestionSource, type: QuestionType): Partial<QuestionSource> 
 }
 
 /** Edits quiz questions: prompt, options, which one is correct, and the explanation. */
-export function QuizBuilder({ questions, onChange }: Props) {
+export function QuizBuilder({ questions, diagram, onChange, onDiagramChange }: Props) {
   const set = (i: number, patch: Partial<QuestionSource>) => onChange(questions.map((q, j) => (j === i ? { ...q, ...patch } : q)));
   const remove = (i: number) => onChange(questions.filter((_, j) => j !== i));
   const move = (i: number, delta: number) => {
@@ -98,10 +104,13 @@ export function QuizBuilder({ questions, onChange }: Props) {
           should count (case and extra spaces are ignored); to have learners click parts of some text or code, paste it in and mark the parts. Learners see whether each answer is right, and the explanation appears only after they get
           it right.
         </p>
+        <DiagramEditor diagram={diagram} questions={questions} onChange={onDiagramChange} />
         {questions.map((q, i) => (
           <section key={i} className="rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
             <div className="mb-3 flex items-center gap-2">
-              <span className="text-xs font-medium tracking-wide text-zinc-400 uppercase">Question {i + 1}</span>
+              <span className="text-xs font-medium tracking-wide text-zinc-400 uppercase">
+                {diagram ? "Step" : "Question"} {i + 1}
+              </span>
               <span className="ml-auto flex gap-1">
                 <SmallButton label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
                   ↑
@@ -114,6 +123,8 @@ export function QuizBuilder({ questions, onChange }: Props) {
                 </SmallButton>
               </span>
             </div>
+
+            {diagram && <SceneEditor diagram={diagram} questions={questions} index={i} onChange={(scene) => set(i, { scene })} />}
 
             <div role="radiogroup" aria-label={`Question ${i + 1} type`} className="mb-3 inline-flex rounded-md border border-zinc-800 p-0.5">
               {TYPES.map((t) => (
@@ -173,7 +184,7 @@ export function QuizBuilder({ questions, onChange }: Props) {
             ) : typeOf(q) === "written" ? (
               <AcceptedAnswers answers={q.acceptedAnswers ?? [""]} onChange={(acceptedAnswers) => set(i, { acceptedAnswers })} />
             ) : typeOf(q) === "click" ? (
-              <ClickEditor question={q} onChange={(patch) => set(i, patch)} />
+              <ClickEditor question={q} diagram={diagram} onChange={(patch) => set(i, patch)} />
             ) : (
               <>
                 <span className="mb-1 block text-xs text-zinc-400">Options</span>
@@ -252,7 +263,7 @@ export function QuizBuilder({ questions, onChange }: Props) {
 }
 
 /** A click question's text, which parts of it are clickable, and which are right. */
-function ClickEditor({ question: q, onChange }: { question: QuestionSource; onChange: (patch: Partial<QuestionSource>) => void }) {
+function ClickEditor({ question: q, diagram, onChange }: { question: QuestionSource; diagram?: Diagram; onChange: (patch: Partial<QuestionSource>) => void }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const content = q.content ?? "";
   const correct = q.correctParts ?? [];
@@ -277,8 +288,46 @@ function ClickEditor({ question: q, onChange }: { question: QuestionSource; onCh
     onChange({ correctParts: next });
   };
 
+  const toneOf = (part: number) => (correct.includes(part) ? "right" : undefined);
+
+  const multipleToggle = (
+    <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-zinc-300">
+      <input
+        type="checkbox"
+        checked={!!q.multiple}
+        onChange={(e) => onChange({ multiple: e.target.checked || undefined, correctParts: e.target.checked ? correct : correct.slice(0, 1) })}
+        className="h-4 w-4 accent-indigo-500"
+      />
+      Learners select every right part, not just one
+    </label>
+  );
+  const mapToggle = diagram && (
+    <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-zinc-300">
+      <input
+        type="checkbox"
+        checked={!!q.onDiagram}
+        onChange={(e) => onChange({ onDiagram: e.target.checked || undefined, correctParts: [] })}
+        className="h-4 w-4 accent-indigo-500"
+      />
+      Learners click devices on the map, not text
+    </label>
+  );
+
+  if (diagram && q.onDiagram) {
+    return (
+      <div className="space-y-3">
+        {mapToggle}
+        {multipleToggle}
+        <span className="mb-1 block text-xs text-zinc-400">{q.multiple ? "Click every correct device" : "Click the correct device"}</span>
+        <NetworkDiagram diagram={diagram} label="Correct devices" onPick={toggle} toneOf={toneOf} />
+        {correct.length === 0 && <p className="text-xs text-amber-300">Pick {q.multiple ? "at least one" : "the"} correct device.</p>}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-3">
+      {mapToggle}
       <div>
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <span className="text-xs text-zinc-400">Text or code</span>
@@ -323,15 +372,7 @@ function ClickEditor({ question: q, onChange }: { question: QuestionSource; onCh
         </p>
       </div>
 
-      <label className="flex w-fit cursor-pointer items-center gap-2 text-sm text-zinc-300">
-        <input
-          type="checkbox"
-          checked={!!q.multiple}
-          onChange={(e) => onChange({ multiple: e.target.checked || undefined, correctParts: e.target.checked ? correct : correct.slice(0, 1) })}
-          className="h-4 w-4 accent-indigo-500"
-        />
-        Learners select every right part, not just one
-      </label>
+      {multipleToggle}
 
       {content.trim() !== "" && (
         <div>
@@ -340,7 +381,7 @@ function ClickEditor({ question: q, onChange }: { question: QuestionSource; onCh
             content={content}
             language={q.language}
             label="Correct parts"
-            toneOf={(part) => (correct.includes(part) ? "right" : undefined)}
+            toneOf={toneOf}
             onToggle={toggle}
           />
           {(parsed.problem || correct.length === 0) && (

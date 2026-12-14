@@ -88,6 +88,8 @@ export interface Lesson extends LessonSummary {
   saveProgress?: boolean;
   /** Quiz questions (answers stay on the engine). */
   questions?: QuizQuestion[];
+  /** Quiz: a network map. The quiz is a journey, shown one question at a time. */
+  diagram?: Diagram;
   capabilities: Capabilities;
   /** Multi-file code lessons: the starting workspace. */
   files?: LessonFile[];
@@ -122,6 +124,42 @@ export interface QuizQuestion {
   language?: string;
   /** Click questions: the learner selects every right part, not just one. */
   multiple?: boolean;
+  /** Click questions: the parts are the devices on the quiz's diagram, not parts of content. */
+  on_diagram?: boolean;
+  /** Where the packet is during this question. Without one, it's where it was before. */
+  scene?: Scene;
+}
+
+/** A network map above a quiz (see sidecar-go/internal/course/diagram.go). */
+export interface Diagram {
+  nodes: DiagramNode[];
+  /** Pairs of node IDs. */
+  links?: [string, string][];
+}
+
+export interface DiagramNode {
+  id: string;
+  label: string;
+  kind?: string;
+  /** The node's center, as percentages of the map. */
+  x: number;
+  y: number;
+  /** Small text under the label, such as an IP address. */
+  detail?: string;
+}
+
+export interface Scene {
+  /** The node the packet is at; omitted for no packet. */
+  at?: string;
+  /** A different packet from the scene before: nothing moved, and no headers changed. */
+  new_packet?: boolean;
+  note?: string;
+  packet?: PacketField[];
+}
+
+export interface PacketField {
+  name: string;
+  value: string;
 }
 
 /** An answer to one quiz question: an option index, the typed text of a written answer, or the parts clicked. */

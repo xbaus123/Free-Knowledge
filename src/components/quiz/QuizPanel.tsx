@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import type { GradeResult, QuizQuestion, QuizResponse, TestResult } from "../../lib/engine";
+import type { Diagram, GradeResult, QuizQuestion, QuizResponse, TestResult } from "../../lib/engine";
 import { parseClickContent } from "../../lib/regions";
 import { ClickableText, type PartTone } from "./ClickableText";
+import { NetworkDiagram, PacketHeaders, sceneAt } from "./NetworkDiagram";
 
 interface Props {
   questions: QuizQuestion[];
+  /** Makes the quiz a journey across this map, one question at a time. */
+  diagram?: Diagram;
   /** The learner's last answers (submitted, or saved as they went), if any. */
   initialAnswers?: (QuizResponse | null)[];
   /** Immediate mode: wrong options already tried, per question (saved progress). */
@@ -29,7 +32,8 @@ const LETTERS = "ABCDEFGHIJ";
 const isWritten = (q: QuizQuestion) => q.type === "written";
 const isClick = (q: QuizQuestion) => q.type === "click";
 /** Whether part i of a click question exists and can be clicked. */
-const clickable = (q: QuizQuestion) => {
+const clickable = (q: QuizQuestion, diagram?: Diagram) => {
+  if (q.on_diagram) return (i: unknown) => typeof i === "number" && !!diagram?.nodes[i];
   const { regions } = parseClickContent(q.content ?? "");
   return (i: unknown) => typeof i === "number" && !!regions[i]?.clickable;
 };
@@ -39,25 +43,37 @@ const needsCheck = (q: QuizQuestion) => isWritten(q) || (isClick(q) && !!q.multi
 const answered = (q: QuizQuestion, a: QuizResponse | undefined) =>
   isWritten(q) ? typeof a === "string" && a.trim() !== "" : isClick(q) ? Array.isArray(a) && a.length > 0 : typeof a === "number";
 /** A saved answer, if it still fits the question (which may have changed since). */
-const restore = (q: QuizQuestion, a: QuizResponse | null | undefined): QuizResponse | undefined => {
-  if (isClick(q)) return Array.isArray(a) && a.every(clickable(q)) && (q.multiple || a.length < 2) ? a : undefined;
+const restore = (q: QuizQuestion, a: QuizResponse | null | undefined, diagram?: Diagram): QuizResponse | undefined => {
+  if (isClick(q)) return Array.isArray(a) && a.every(clickable(q, diagram)) && (q.multiple || a.length < 2) ? a : undefined;
   return typeof a === (isWritten(q) ? "string" : "number") ? (a as QuizResponse) : undefined;
 };
 
-export function QuizPanel({ questions, initialAnswers, initialTried, completed, onSubmit, onCheck, onProgress, onNext }: Props) {
+export function QuizPanel({ questions, diagram, initialAnswers, initialTried, completed, onSubmit, onCheck, onProgress, onNext }: Props) {
   const immediate = !!onCheck;
-  const [answers, setAnswers] = useState<(QuizResponse | undefined)[]>(() => questions.map((q, i) => restore(q, initialAnswers?.[i])));
+  const [answers, setAnswers] = useState<(QuizResponse | undefined)[]>(() => questions.map((q, i) => restore(q, initialAnswers?.[i], diagram)));
   // Per-question verdicts: from the last submit, or from each check.
   const [verdicts, setVerdicts] = useState<(TestResult | undefined)[]>(() => questions.map(() => undefined));
   // Immediate mode: wrong options already tried, per question.
   const [tried, setTried] = useState<Set<number>[]>(() =>
     questions.map((q, i) => {
-      if (isClick(q)) return new Set(q.multiple ? [] : (initialTried?.[i] ?? []).filter(clickable(q)));
+      if (isClick(q)) return new Set(q.multiple ? [] : (initialTried?.[i] ?? []).filter(clickable(q, diagram)));
       const valid = (initialTried?.[i] ?? []).filter((o) => Number.isInteger(o) && o >= 0 && o < (q.options?.length ?? 0));
       return new Set(isWritten(q) ? [] : valid);
     }),
   );
   const [checking, setChecking] = useState<Set<number>>(new Set());
+  // Journeys: the question on show. Reopens at the last one reached, or at
+  // the start once they've all been answered.
+  const [step, setStep] = useState(() => {
+    const last = questions.reduce((at, q, i) => (answered(q, answers[i]) ? i : at), 0);
+    return questions.every((q, i) => answered(q, answers[i])) ? 0 : last;
+  });
+  const stepHeading = useRef<HTMLSpanElement>(null);
+  const goTo = (next: number) => {
+    setStep(next);
+    // The button that was pressed may be gone; keep keyboard focus in place.
+    requestAnimationFrame(() => stepHeading.current?.focus({ preventScroll: true }));
+  };
   const [passed, setPassed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string>();
@@ -194,6 +210,11 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
     return tried[q].has(part) ? "tried" : undefined;
   };
 
+  const scene = diagram && sceneAt(questions, step);
+  const sceneStart = diagram ? questions.findIndex((q) => q.scene === scene) : 0;
+  const onMap = diagram && questions[step]?.on_diagram;
+  const mapLocked = verdicts[step]?.status === "pass";
+
   return (
     <div className="h-full overflow-auto bg-zinc-950">
       <form
@@ -201,9 +222,38 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
           e.preventDefault();
           if (!immediate) submit();
         }}
-        className={`mx-auto space-y-8 px-6 py-8 ${questions.some(isClick) ? "max-w-3xl" : "max-w-xl"}`}
+        className={`mx-auto space-y-8 px-6 py-8 ${diagram || questions.some(isClick) ? "max-w-3xl" : "max-w-xl"}`}
       >
-        {immediate && (
+        {diagram && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <div
+                role="progressbar"
+                aria-label="Steps done"
+                aria-valuemin={0}
+                aria-valuemax={questions.length}
+                aria-valuenow={correctCount}
+                className="h-1.5 flex-1 overflow-hidden rounded bg-zinc-800"
+              >
+                <div className="h-full bg-emerald-600 transition-[width]" style={{ width: `${(correctCount / questions.length) * 100}%` }} />
+              </div>
+              <span className="text-xs text-zinc-400">
+                {correctCount} of {questions.length} done
+              </span>
+            </div>
+            <NetworkDiagram
+              diagram={diagram}
+              at={scene?.at}
+              packetId={questions.slice(0, step + 1).filter((q) => q.scene?.new_packet).length}
+              label={onMap ? questions[step].prompt || "Network map" : "Network map"}
+              onPick={onMap && !mapLocked ? (node) => clickPart(step, node) : undefined}
+              toneOf={onMap ? (node) => partTone(step, node) : undefined}
+            />
+            {scene?.note && <p className="text-sm text-zinc-300">{scene.note}</p>}
+            {!!scene?.packet?.length && <PacketHeaders fields={scene.packet} before={scene.new_packet ? undefined : sceneAt(questions, sceneStart - 1)?.packet} />}
+          </div>
+        )}
+        {immediate && !diagram && (
           <p className="text-sm text-zinc-400">
             Each answer is checked as soon as you choose it
             {questions.some(isWritten) ? " (or press Enter after typing it)" : ""}
@@ -211,18 +261,26 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
           </p>
         )}
         {questions.map((q, qi) => {
+          if (diagram && qi !== step) return null;
           const verdict = verdicts[qi]?.status;
           const locked = immediate && verdict === "pass";
           return (
             <fieldset key={qi} disabled={locked} className="min-w-0">
               <legend className="mb-3">
-                {multiple && <span className="mb-1 block text-xs font-medium tracking-wide text-zinc-500 uppercase">Question {qi + 1}</span>}
-                <span className={q.prompt ? "font-medium text-zinc-100" : "text-sm font-medium tracking-wide text-zinc-400 uppercase"}>
+                {multiple && (
+                  <span className="mb-1 block text-xs font-medium tracking-wide text-zinc-500 uppercase">
+                    {diagram ? `Step ${qi + 1} of ${questions.length}` : `Question ${qi + 1}`}
+                  </span>
+                )}
+                <span ref={diagram && stepHeading} tabIndex={diagram && -1} className={`outline-none ${q.prompt ? "font-medium text-zinc-100" : "text-sm font-medium tracking-wide text-zinc-400 uppercase"}`}>
                   {q.prompt || (isWritten(q) ? "Type your answer" : isClick(q) ? "Click the answer" : "Choose one answer")}
                 </span>
               </legend>
               {isClick(q) ? (
                 <div>
+                  {q.on_diagram ? (
+                    !q.multiple && !locked && <p className="text-sm text-zinc-400">Click a device on the map.</p>
+                  ) : (
                   <ClickableText
                     content={q.content ?? ""}
                     language={q.language}
@@ -231,6 +289,7 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
                     onToggle={(part) => clickPart(qi, part)}
                     locked={locked}
                   />
+                  )}
                   {q.multiple && !locked && (
                     <div className="mt-3 flex items-center gap-3">
                       {immediate && (
@@ -244,7 +303,7 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
                         </button>
                       )}
                       <span className="text-sm text-zinc-400">
-                        Select every part that fits. {Array.isArray(answers[qi]) ? (answers[qi] as number[]).length : 0} selected.
+                        Select every {q.on_diagram ? "device on the map" : "part"} that fits. {Array.isArray(answers[qi]) ? (answers[qi] as number[]).length : 0} selected.
                       </span>
                     </div>
                   )}
@@ -341,14 +400,30 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
                 <p className="mt-3 rounded border border-red-900 bg-red-950/40 px-4 py-3 text-sm text-red-200">
                   {isClick(q) && q.multiple
                     ? verdicts[qi]?.message
-                    : `Not quite. ${isWritten(q) ? "Check your answer and try again." : isClick(q) ? "Try another part." : "Try another answer."}`}
+                    : `Not quite. ${isWritten(q) ? "Check your answer and try again." : isClick(q) ? `Try another ${q.on_diagram ? "device" : "part"}.` : "Try another answer."}`}
                 </p>
               )}
             </fieldset>
           );
         })}
 
+        {diagram && (
+          <div className="flex items-center gap-3">
+            {step > 0 && (
+              <button type="button" onClick={() => goTo(step - 1)} className="rounded border border-zinc-700 px-3 py-1.5 text-sm text-zinc-300 hover:bg-zinc-800">
+                Back
+              </button>
+            )}
+            {step < questions.length - 1 && verdicts[step]?.status === "pass" && (
+              <button type="button" onClick={() => goTo(step + 1)} className="rounded bg-indigo-600 px-4 py-1.5 text-sm font-medium hover:bg-indigo-500">
+                Next step →
+              </button>
+            )}
+          </div>
+        )}
+
         {immediate ? (
+          !diagram &&
           !passed && (
             <p className="text-sm text-zinc-400">
               {correctCount} of {questions.length} correct
@@ -375,7 +450,7 @@ export function QuizPanel({ questions, initialAnswers, initialTried, completed, 
 
         {onProgress && !passed && <p className="text-xs text-zinc-500">Your answers are saved as you go, so you can leave and come back.</p>}
         {error && <p className="text-sm text-red-400">{error}</p>}
-        {passed && (
+        {passed && (!diagram || step === questions.length - 1) && (
           <div className="flex items-center justify-between gap-3 rounded border border-emerald-800 bg-emerald-950/50 px-4 py-3">
             <span className="font-medium text-emerald-300">{multiple ? "All correct. Nice work!" : "Nice work!"}</span>
             {onNext && (

@@ -1,0 +1,271 @@
+{
+  "type": "quiz",
+  "title": "Packet Journey: Laptop to Server",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "diagram": {
+    "nodes": [
+      {
+        "id": "laptop",
+        "label": "Laptop",
+        "kind": "laptop",
+        "x": 0,
+        "y": 20,
+        "detail": "10.0.1.5"
+      },
+      {
+        "id": "printer",
+        "label": "Printer",
+        "kind": "printer",
+        "x": 0,
+        "y": 95,
+        "detail": "10.0.1.9"
+      },
+      {
+        "id": "switch",
+        "label": "Switch",
+        "kind": "switch",
+        "x": 25,
+        "y": 50
+      },
+      {
+        "id": "a",
+        "label": "Router A",
+        "kind": "router",
+        "x": 50,
+        "y": 50,
+        "detail": "10.0.1.1"
+      },
+      {
+        "id": "b",
+        "label": "Router B",
+        "kind": "router",
+        "x": 75,
+        "y": 50,
+        "detail": "10.0.2.1"
+      },
+      {
+        "id": "server",
+        "label": "Server",
+        "kind": "server",
+        "x": 100,
+        "y": 50,
+        "detail": "10.0.2.20"
+      }
+    ],
+    "links": [
+      [
+        "laptop",
+        "switch"
+      ],
+      [
+        "printer",
+        "switch"
+      ],
+      [
+        "switch",
+        "a"
+      ],
+      [
+        "a",
+        "b"
+      ],
+      [
+        "b",
+        "server"
+      ]
+    ]
+  },
+  "questions": [
+    {
+      "prompt": "The laptop's own network is 10.0.1.0/24. Where is 10.0.2.20?",
+      "options": [
+        "On the laptop's own network, so it can be reached directly",
+        "On another network, so the packet has to go through a router",
+        "Nowhere: the address isn't valid",
+        "On the switch"
+      ],
+      "scene": {
+        "at": "laptop",
+        "note": "The laptop has a packet for the server. It hasn't built a frame for it yet.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.0.1.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.0.2.20"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "The laptop puts the packet in a frame. Click the device whose MAC address goes in the destination field.",
+      "on_diagram": true
+    },
+    {
+      "type": "click",
+      "prompt": "The laptop doesn't know Router A's MAC address yet, so it broadcasts an ARP request. Apart from the switch that passes it on, select every device that receives it.",
+      "on_diagram": true,
+      "multiple": true
+    },
+    {
+      "type": "click",
+      "prompt": "Which field does the switch read to choose a port?",
+      "content": "«Source MAC»   «Destination MAC»\n«Source IP»    «Destination IP»\n«TTL»",
+      "scene": {
+        "at": "switch",
+        "note": "Router A answered the ARP request, so the laptop could send its frame. It arrives at the switch.",
+        "packet": [
+          {
+            "name": "Source MAC",
+            "value": "Laptop"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Router A"
+          },
+          {
+            "name": "Source IP",
+            "value": "10.0.1.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.0.2.20"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "What does the switch change in the frame as it passes through?",
+      "options": [
+        "The source MAC address",
+        "The TTL",
+        "Both MAC addresses",
+        "Nothing"
+      ]
+    },
+    {
+      "type": "click",
+      "prompt": "Router A is about to send this packet on to Router B. Select every field that will have a new value when it leaves.",
+      "content": "«Source MAC»   «Destination MAC»\n«Source IP»    «Destination IP»\n«TTL»",
+      "multiple": true,
+      "scene": {
+        "at": "a",
+        "note": "The frame arrives at Router A. Nothing has changed since the switch.",
+        "packet": [
+          {
+            "name": "Source MAC",
+            "value": "Laptop"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Router A"
+          },
+          {
+            "name": "Source IP",
+            "value": "10.0.1.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.0.2.20"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Router A builds the new frame. Click the device whose MAC address goes in the destination field now.",
+      "on_diagram": true
+    },
+    {
+      "type": "written",
+      "prompt": "What will the TTL be when the packet leaves Router B? (a number)",
+      "scene": {
+        "at": "b",
+        "note": "A new frame arrives at Router B, carrying the same packet.",
+        "packet": [
+          {
+            "name": "Source MAC",
+            "value": "Router A"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Router B"
+          },
+          {
+            "name": "Source IP",
+            "value": "10.0.1.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.0.2.20"
+          },
+          {
+            "name": "TTL",
+            "value": "63"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Router B is connected to 10.0.2.0/24. Click the device whose MAC address goes on the last frame.",
+      "on_diagram": true
+    },
+    {
+      "prompt": "The server wants to reply. Which destination IP address does it put on its packet?",
+      "options": [
+        "10.0.2.1, Router B",
+        "10.0.1.1, Router A",
+        "10.0.1.5, the laptop",
+        "10.0.2.20, its own address"
+      ],
+      "scene": {
+        "at": "server",
+        "note": "The packet arrives. Look at what changed on the way, and what didn't.",
+        "packet": [
+          {
+            "name": "Source MAC",
+            "value": "Router B"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Server"
+          },
+          {
+            "name": "Source IP",
+            "value": "10.0.1.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.0.2.20"
+          },
+          {
+            "name": "TTL",
+            "value": "62"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Last one. Click the device whose MAC address goes on the first frame of that reply.",
+      "on_diagram": true
+    }
+  ]
+}

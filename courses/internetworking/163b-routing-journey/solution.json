@@ -1,0 +1,68 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        1,
+        2,
+        3
+      ],
+      "explanation": "10.2.0.0/16 covers everything that starts with 10.2. 10.2.8.0/22 covers 10.2.8.0 to 10.2.11.255. The default route, 0.0.0.0/0, matches every address."
+    },
+    {
+      "correct_parts": [
+        2
+      ],
+      "explanation": "The longest prefix wins, and /22 is longer than /16 or /0. It's the most specific route to this address."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "R1 uses the /22 row, and its next hop is R3."
+    },
+    {
+      "correct_parts": [
+        0
+      ],
+      "explanation": "10.2.8.64/26 is longer, but it only covers 10.2.8.64 to 10.2.8.127, and 40 isn't in that range. A prefix has to match before its length counts."
+    },
+    {
+      "correct_parts": [
+        0
+      ],
+      "explanation": "The server is on a network that R4 is plugged into."
+    },
+    {
+      "correct_index": 0,
+      "explanation": "\"Directly connected\" means there's no next router. R4 delivers the packet to the server itself."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "Nothing matches except the default route. That's what it's for: everywhere this network doesn't know about."
+    },
+    {
+      "correct_parts": [
+        6
+      ],
+      "explanation": "R2's default route points out to the Internet. Each router hands unknown addresses to the next one closer to the way out."
+    },
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "The /16 summary says that all of 10.2 is past R4. R2 has no way of knowing that this part of it doesn't exist."
+    },
+    {
+      "correct_parts": [
+        2
+      ],
+      "explanation": "10.2.200.9 isn't in 10.2.8.0/24, so only the default route matches, and it points back to R2."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "Neither router remembers the packet, so neither notices. Only the TTL stops it. This is a routing loop, and it's coming up later in this chapter."
+    }
+  ]
+}

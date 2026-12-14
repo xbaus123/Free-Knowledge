@@ -1,0 +1,67 @@
+{
+  "answers": [
+    {
+      "correct_index": 1,
+      "explanation": "The first 24 bits are different: 10.0.1 against 10.0.2. The laptop makes this comparison for every packet it sends."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "The frame goes to the laptop's default gateway, Router A. The packet inside is still addressed to the server."
+    },
+    {
+      "correct_parts": [
+        1,
+        3
+      ],
+      "explanation": "A broadcast reaches every device on the same LAN, and only Router A answers. Routers don't forward broadcasts, so Router B and the server never hear it."
+    },
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "A switch works at layer 2. It looks up the destination MAC address in its table and sends the frame out of that port."
+    },
+    {
+      "correct_index": 3,
+      "explanation": "A switch passes the frame on exactly as it arrived. The devices on either side can't even tell it's there."
+    },
+    {
+      "correct_parts": [
+        0,
+        1,
+        4
+      ],
+      "explanation": "The router throws away the old frame and builds a new one, so both MAC addresses are new. It also takes 1 off the TTL. The IP addresses stay the same."
+    },
+    {
+      "correct_parts": [
+        4
+      ],
+      "explanation": "The destination MAC address is always the next device that has to handle the packet. Here that's Router B."
+    },
+    {
+      "accepted_answers": [
+        "62"
+      ],
+      "explanation": "Each router takes away 1. Router A made it 63, and Router B makes it 62."
+    },
+    {
+      "correct_parts": [
+        5
+      ],
+      "explanation": "The server is on Router B's own network, so there are no more routers to go through. Router B uses ARP to find the server's MAC address, and delivers the frame to it directly."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "The source IP address survived the whole trip, so the server knows who to answer."
+    },
+    {
+      "correct_parts": [
+        4
+      ],
+      "explanation": "The laptop is on another network, so the server sends the frame to its own gateway, Router B. The whole process runs again in the other direction."
+    }
+  ]
+}

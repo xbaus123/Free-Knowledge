@@ -2,7 +2,7 @@
 // `npm run dev:web`.
 import { isTauri } from "@tauri-apps/api/core";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
-import { EngineError, engineInfo, request, type Capabilities, type DockerSpec, type GradeResult, type SimResult, type SimulationConfig } from "./engine";
+import { EngineError, engineInfo, request, type Capabilities, type Diagram, type DockerSpec, type GradeResult, type Scene, type SimResult, type SimulationConfig } from "./engine";
 
 export interface CourseMeta {
   title: string;
@@ -78,6 +78,8 @@ export interface LessonSource {
   /** Code: reference solution. System design: solution diagram JSON. */
   reference: string;
   questions?: QuestionSource[];
+  /** Quiz: a network map, which makes the quiz a step-by-step journey. */
+  diagram?: Diagram;
   /** Code: every language the lesson uses, primary (`language`) first. */
   languages?: string[];
   /** Code: tests for each language after the first (the first's are `tests`). */
@@ -113,6 +115,10 @@ export interface QuestionSource {
   multiple?: boolean;
   /** Click questions: the right parts, from 0. */
   correctParts?: number[];
+  /** Click questions: the parts are the devices on the quiz's diagram. */
+  onDiagram?: boolean;
+  /** Quizzes with a diagram: where the packet is during this question. */
+  scene?: Scene;
   explanation: string;
 }
 

@@ -98,6 +98,8 @@ type LessonSource struct {
 	ImmediateFeedback bool `json:"immediateFeedback,omitempty"`
 	// SaveProgress saves quiz answers as they're chosen, before submit.
 	SaveProgress bool `json:"saveProgress,omitempty"`
+	// Diagram turns a quiz into a journey; see course.Diagram.
+	Diagram *course.Diagram `json:"diagram,omitempty"`
 	// Optional features; see course.Capabilities.
 	Capabilities course.Capabilities `json:"capabilities"`
 	// Multi-file code lessons: the starting files (path → content) and the
@@ -125,7 +127,10 @@ type QuestionSource struct {
 	Language     string `json:"language,omitempty"`
 	Multiple     bool   `json:"multiple,omitempty"`
 	CorrectParts []int  `json:"correctParts,omitempty"`
-	Explanation  string `json:"explanation"`
+	OnDiagram    bool   `json:"onDiagram,omitempty"`
+	// Scene: where the packet is during the question (quizzes with a diagram).
+	Scene       *course.Scene `json:"scene,omitempty"`
+	Explanation string        `json:"explanation"`
 }
 
 var slugJunk = regexp.MustCompile(`[^a-z0-9]+`)
@@ -343,7 +348,7 @@ func (s *Studio) Lesson(courseID, lessonID string) (LessonSource, error) {
 	}
 	src := LessonSource{ID: l.ID, Type: l.Kind, Title: l.Title, Language: l.Language, TimeoutMs: l.TimeoutMs,
 		MaxLatencyMs: l.MaxLatencyMs, MaxBudget: l.MaxBudget, Simulation: l.Simulation, Markdown: l.Markdown, Starter: l.Starter, Capabilities: l.Capabilities,
-		ImmediateFeedback: l.ImmediateFeedback, SaveProgress: l.SaveProgress, Optional: l.Optional}
+		ImmediateFeedback: l.ImmediateFeedback, SaveProgress: l.SaveProgress, Diagram: l.Diagram, Optional: l.Optional}
 	switch l.Kind {
 	case course.KindCode:
 		src.Languages = l.Languages
@@ -383,7 +388,7 @@ func (s *Studio) Lesson(courseID, lessonID string) (LessonSource, error) {
 	case course.KindQuiz:
 		answers, _ := course.ReadQuizAnswers(filepath.Join(l.Dir, "solution.json"))
 		for i, q := range l.Questions {
-			qs := QuestionSource{Type: q.Type, Prompt: q.Prompt, Options: q.Options, Content: q.Content, Language: q.Language, Multiple: q.Multiple}
+			qs := QuestionSource{Type: q.Type, Prompt: q.Prompt, Options: q.Options, Content: q.Content, Language: q.Language, Multiple: q.Multiple, OnDiagram: q.OnDiagram, Scene: q.Scene}
 			if qs.Type == "" {
 				qs.Type = course.QuestionChoice
 			}
@@ -533,7 +538,7 @@ func (s *Studio) SaveLesson(courseID string, src LessonSource) error {
 			return fmt.Errorf("time limit must be between 0 and %d ms", docker.MaxTimeoutMs)
 		}
 	case course.KindQuiz:
-		if err := validateQuestions(src.Questions); err != nil {
+		if err := validateQuestions(src.Questions, src.Diagram); err != nil {
 			return err
 		}
 	case course.KindSystemDesign:
@@ -618,6 +623,9 @@ func validateFiles(kind string, starter, reference map[string]string, readOnly [
 
 // clickQuestion is a click question as config.json stores it.
 func clickQuestion(q QuestionSource) course.QuizQuestion {
+	if q.OnDiagram {
+		return course.QuizQuestion{Type: q.Type, Prompt: strings.TrimSpace(q.Prompt), Multiple: q.Multiple, OnDiagram: true}
+	}
 	return course.QuizQuestion{
 		Type:     q.Type,
 		Prompt:   strings.TrimSpace(q.Prompt),
@@ -627,11 +635,24 @@ func clickQuestion(q QuestionSource) course.QuizQuestion {
 	}
 }
 
-func validateQuestions(qs []QuestionSource) error {
+func validateQuestions(qs []QuestionSource, d *course.Diagram) error {
 	if len(qs) == 0 {
 		return errors.New("a quiz needs at least one question")
 	}
+	if d != nil {
+		if err := d.Validate(); err != nil {
+			return err
+		}
+	}
 	for i, q := range qs {
+		bound := course.QuizQuestion{Type: q.Type, Scene: q.Scene}
+		if q.Type == course.QuestionClick {
+			bound = clickQuestion(q)
+			bound.Scene = q.Scene
+		}
+		if err := bound.Bind(d); err != nil {
+			return fmt.Errorf("question %d %w", i+1, err)
+		}
 		switch q.Type {
 		case "", course.QuestionChoice, course.QuestionTrueFalse:
 		case course.QuestionWritten:
@@ -640,7 +661,7 @@ func validateQuestions(qs []QuestionSource) error {
 			}
 			continue
 		case course.QuestionClick:
-			if err := clickQuestion(q).CheckClick(q.CorrectParts); err != nil {
+			if err := bound.CheckClick(q.CorrectParts); err != nil {
 				return fmt.Errorf("question %d %w", i+1, err)
 			}
 			continue
@@ -678,6 +699,7 @@ type lessonConfig struct {
 	Questions         []course.QuizQuestion `json:"questions,omitempty"`
 	ImmediateFeedback bool                  `json:"immediate_feedback,omitempty"`
 	SaveProgress      bool                  `json:"save_progress,omitempty"`
+	Diagram           *course.Diagram       `json:"diagram,omitempty"`
 	Languages         []string              `json:"languages,omitempty"`
 	Capabilities      *course.Capabilities  `json:"capabilities,omitempty"`
 	Docker            *docker.Spec          `json:"docker,omitempty"`
@@ -755,7 +777,8 @@ func (s *Studio) writeLesson(courseDir, kind string, src LessonSource, oldLangua
 	case course.KindQuiz:
 		cfg.Type = kind
 		var answers []course.QuizAnswer
-		cfg.ImmediateFeedback, cfg.SaveProgress = src.ImmediateFeedback, src.SaveProgress
+		cfg.ImmediateFeedback, cfg.SaveProgress = src.ImmediateFeedback || src.Diagram != nil, src.SaveProgress
+		cfg.Diagram = src.Diagram
 		for _, q := range src.Questions {
 			cq := course.QuizQuestion{Prompt: strings.TrimSpace(q.Prompt), Options: q.Options}
 			a := course.QuizAnswer{CorrectIndex: q.CorrectIndex, Explanation: strings.TrimSpace(q.Explanation)}
@@ -777,6 +800,7 @@ func (s *Studio) writeLesson(courseDir, kind string, src LessonSource, oldLangua
 				cq = clickQuestion(q)
 				a = course.QuizAnswer{CorrectParts: slices.Sorted(slices.Values(q.CorrectParts)), Explanation: a.Explanation}
 			}
+			cq.Scene = q.Scene
 			cfg.Questions = append(cfg.Questions, cq)
 			answers = append(answers, a)
 		}

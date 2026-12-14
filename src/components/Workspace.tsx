@@ -812,7 +812,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
         </div>
       ) : isQuiz && lesson ? (
         <Group orientation="horizontal" className="min-h-0 flex-1">
-          <Panel id="lesson" defaultSize="50" minSize="25">
+          <Panel id="lesson" defaultSize={lesson.diagram ? "35" : "50"} minSize="25">
             {lessonPane}
           </Panel>
           <Separator className="w-px bg-zinc-800 transition-colors hover:bg-indigo-500 data-[separator=active]:bg-indigo-500" />
@@ -820,6 +820,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
             <QuizPanel
               key={`${courseId}/${lessonId}`}
               questions={lesson.questions ?? []}
+              diagram={lesson.diagram}
               initialAnswers={quizSaved?.answers}
               initialTried={quizSaved?.tried}
               completed={completed}

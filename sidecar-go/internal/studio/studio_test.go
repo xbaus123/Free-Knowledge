@@ -372,6 +372,52 @@ func TestQuizEditing(t *testing.T) {
 	}
 }
 
+func TestJourneyEditing(t *testing.T) {
+	s := newStudio(t)
+	id := must(s.CreateCourse(CourseMeta{Title: "Journeys"}))
+	lid := must(s.CreateLesson(id, "Trip", course.KindQuiz, ""))
+	src := must(s.Lesson(id, lid))
+	src.Diagram = &course.Diagram{
+		Nodes: []course.DiagramNode{{ID: "a", Label: "Laptop", Kind: "laptop", X: 10, Y: 50}, {ID: "b", Label: "Router", X: 90, Y: 50, Detail: "10.0.0.1"}},
+		Links: [][2]string{{"a", "b"}},
+	}
+	src.Questions = []QuestionSource{
+		{Type: course.QuestionClick, Prompt: "Where next?", OnDiagram: true, Content: "stale", CorrectParts: []int{1},
+			Scene: &course.Scene{At: "a", NewPacket: true, Note: "Leaving", Packet: []course.PacketField{{Name: "TTL", Value: "64"}}}},
+		{Prompt: "TTL now?", Options: []string{"63", "64"}},
+	}
+	if err := s.SaveLesson(id, src); err != nil {
+		t.Fatal(err)
+	}
+	got := must(s.Lesson(id, lid))
+	q := got.Questions[0]
+	if got.Diagram == nil || len(got.Diagram.Links) != 1 || got.Diagram.Nodes[1].Detail != "10.0.0.1" || !q.OnDiagram || q.Content != "" ||
+		q.Scene == nil || !q.Scene.NewPacket || q.Scene.Packet[0].Value != "64" || got.Questions[1].Scene != nil || !got.ImmediateFeedback {
+		t.Fatalf("round trip: %+v %+v", got.Diagram, got.Questions)
+	}
+	if d := must(s.CheckLesson(context.Background(), id, lid)); !d.OK {
+		t.Errorf("check: %+v", d.LessonCheck)
+	}
+
+	for name, breakIt := range map[string]func(*LessonSource){
+		"no diagram":     func(l *LessonSource) { l.Diagram = nil },
+		"one device":     func(l *LessonSource) { l.Diagram.Nodes, l.Diagram.Links = l.Diagram.Nodes[:1], nil },
+		"same id twice":  func(l *LessonSource) { l.Diagram.Nodes[1].ID = "a" },
+		"unnamed device": func(l *LessonSource) { l.Diagram.Nodes[1].Label = " " },
+		"off the map":    func(l *LessonSource) { l.Diagram.Nodes[1].X = 101 },
+		"dangling link":  func(l *LessonSource) { l.Diagram.Links[0][1] = "gone" },
+		"packet nowhere": func(l *LessonSource) { l.Questions[0].Scene.At = "gone" },
+		"unnamed field":  func(l *LessonSource) { l.Questions[0].Scene.Packet[0].Name = "" },
+		"no such device": func(l *LessonSource) { l.Questions[0].CorrectParts = []int{2} },
+	} {
+		bad := must(s.Lesson(id, lid))
+		breakIt(&bad)
+		if err := s.SaveLesson(id, bad); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
 func TestMultiFileAuthoringAndExport(t *testing.T) {
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("python3 not installed")

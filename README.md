@@ -137,6 +137,32 @@ Add `"immediate_feedback": true` to check each answer as soon as the learner pic
 
 `correct_parts` counts from 0: marked parts in reading order, or lines (blank ones included, though they can't be clicked). With `"multiple": true`, learners select every right part and then press **Check**; a wrong answer tells them whether something doesn't belong or there's more to find, but not which part. Learners' answers are sent as a list, such as `{"answers": [[1], [0, 2]]}`. Mark some plausible wrong parts too, or the marks give the answer away.
 
+**Journeys** follow a packet across a network map. Add a `diagram` to a quiz, and learners see one question at a time, with the next one unlocking when they get it right. Each question can have a `scene`, which says where the packet is and what its headers hold. When the scene changes, the packet moves across the map, and header values that changed are marked:
+
+```json
+// config.json
+{
+  "type": "quiz",
+  "diagram": {
+    "nodes": [
+      { "id": "laptop", "label": "Laptop", "kind": "laptop", "x": 5, "y": 50, "detail": "10.0.1.5" },
+      { "id": "r1", "label": "Router", "kind": "router", "x": 50, "y": 50 },
+      { "id": "server", "label": "Server", "kind": "server", "x": 95, "y": 50 }
+    ],
+    "links": [["laptop", "r1"], ["r1", "server"]]
+  },
+  "questions": [
+    { "type": "click", "on_diagram": true, "prompt": "Who gets the frame next?",
+      "scene": { "at": "laptop", "note": "The laptop sends a packet.", "packet": [{ "name": "TTL", "value": "64" }] } },
+    { "type": "written", "prompt": "What will the TTL be when it leaves?", "scene": { "at": "r1", "packet": [{ "name": "TTL", "value": "64" }] } }
+  ]
+}
+// solution.json
+{ "answers": [{ "correct_parts": [1] }, { "accepted_answers": ["63"] }] }
+```
+
+`x` and `y` are percentages of the map. `kind` picks the icon: `laptop`, `phone`, `server`, `printer`, `switch`, `router`, `firewall`, or `cloud`. A question without a `scene` keeps the previous one. Set `"new_packet": true` on a scene that starts following a different packet, so it doesn't count as the old one moving. With `"on_diagram": true`, a click question is answered on the map, and `correct_parts` counts the `nodes` from 0. The other question types work too. Answers are always checked one at a time, whatever `immediate_feedback` says. Learners' apps receive every scene at the start, so keep a scene from giving away its own question's answer.
+
 ### System design lessons
 
 Set `"type": "system-design"` in a lesson's `config.json`, with `maxLatencyMs` as the p99 target. Instead of code files, the lesson has `starter.json` (the diagram learners start from) and `solution.json` (a reference design that must pass). Both are React Flow graphs of nodes and edges. **Simulate Traffic** sends 1,000 requests over one second through the learner's diagram by default. An optional `"simulation"` object in `config.json` sets up a richer scenario: `palette` (which node types the canvas offers: `client`, `cdn`, `rateLimiter`, `loadBalancer`, `server`, `cache`, `database`, `replica`, `queue`, `searchIndex`, `lock`, `schemaRegistry`), `traffic` (request count, read/write/static mix, keys, read-your-writes follow-ups, spikes, client app versions, write fan-out cost), graded `faults` (crashes and cut connections), a rolling deploy with a `schema` to evolve, and `goals` (stale reads, failed requests, write latency, queue wait, required node types). `"kind": "fencing"` runs the distributed lock scenario instead. The Studio edits it on the lesson's Simulation tab; `sidecar-go/internal/simulator/scenario.go` documents every field. Grading is by behavior (overloaded servers, p99 latency, unanswered requests), so any design with enough capacity passes. Add `"max_budget": 95` to cap the monthly cost; the engine prices each node (Load Balancer $20, Server $10 plus $10 per connection-pool slot past 4, Database $50 plus $40 for a replica) and fails designs over budget. `GET /simulate/catalog` lists the prices.

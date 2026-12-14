@@ -680,7 +680,8 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                   >
                     <input
                       type="checkbox"
-                      checked={!!draft.immediateFeedback}
+                      checked={!!draft.immediateFeedback || !!draft.diagram}
+                      disabled={!!draft.diagram} // a journey's steps are always checked one at a time
                       onChange={(e) => update({ immediateFeedback: e.target.checked || undefined })}
                       className="accent-indigo-500"
                     />
@@ -813,7 +814,12 @@ export function CourseEditor({ courseId, initialLessonId, onBack, onPreview }: P
                   />
                 ) : activeTab === "questions" ? (
                   <div className="w-full">
-                    <QuizBuilder questions={draft.questions ?? []} onChange={(questions) => update({ questions })} />
+                    <QuizBuilder
+                      questions={draft.questions ?? []}
+                      diagram={draft.diagram}
+                      onChange={(questions) => update({ questions })}
+                      onDiagramChange={update}
+                    />
                   </div>
                 ) : activeTab === "starterDiagram" || activeTab === "solutionDiagram" ? (
                   <div className="w-full">

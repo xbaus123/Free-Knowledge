@@ -21,9 +21,15 @@ const (
 // maxClickContent caps a click question's text.
 const maxClickContent = 20000
 
-// Regions returns the clickable parts of a click question's content, in
-// order. A blank string is a line that can't be clicked.
+// Regions returns the clickable parts of a click question's content (or the
+// devices on its diagram), in order. A blank string is a line that can't be clicked.
 func (q QuizQuestion) Regions() ([]string, error) {
+	if q.OnDiagram {
+		if len(q.devices) == 0 {
+			return nil, errors.New("needs a diagram to click on")
+		}
+		return q.devices, nil
+	}
 	if strings.TrimSpace(q.Content) == "" {
 		return nil, errors.New(`needs "content" to click on`)
 	}
