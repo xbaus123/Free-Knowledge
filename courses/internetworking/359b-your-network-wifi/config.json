@@ -1,0 +1,49 @@
+{
+  "type": "quiz",
+  "title": "Your Network: Wi-Fi Check",
+  "optional": true,
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "prompt": "Which of these signals is the strongest?",
+      "options": [
+        "−80 dBm",
+        "−67 dBm",
+        "−45 dBm",
+        "−72 dBm"
+      ]
+    },
+    {
+      "prompt": "You walk away from the access point, and the rate drops along with the signal. Why does your device slow down?",
+      "options": [
+        "To save battery",
+        "A weak signal makes errors more likely, so it uses a slower, more reliable way of sending",
+        "The access point gives faster speeds to closer devices on purpose",
+        "Its IP address changed"
+      ]
+    },
+    {
+      "prompt": "From far away, your laptop switches from 5 GHz to 2.4 GHz. What does it gain?",
+      "options": [
+        "More speed",
+        "Less interference",
+        "A signal that reaches farther and gets through walls better",
+        "Better security"
+      ]
+    },
+    {
+      "prompt": "On 2.4 GHz, your neighbors' networks are all on channels 1 and 6. Which channel is best for yours?",
+      "options": [
+        "3",
+        "6",
+        "9",
+        "11"
+      ]
+    },
+    {
+      "type": "true_false",
+      "prompt": "Your router says it uses WEP, but the password is long, so it's fine."
+    }
+  ]
+}

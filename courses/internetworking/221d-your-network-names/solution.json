@@ -1,0 +1,27 @@
+{
+  "answers": [
+    {
+      "correct_index": 1,
+      "explanation": "One DHCP answer includes your address, the mask, the gateway and the DNS server. You can change the DNS server in your settings if you'd like to use another one."
+    },
+    {
+      "accepted_answers": [
+        "75",
+        "75 seconds"
+      ],
+      "explanation": "120 − 45 = 75. The server counts down the time since it saved the record."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "Each server saved the record at a different time, so each has its own countdown."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "Large sites answer with a server that's close to whoever is asking, or spread visitors over several. It's only worth worrying if an address turns out to belong to someone unexpected."
+    },
+    {
+      "correct_index": 0,
+      "explanation": "The hosts file is checked first. That makes it handy for testing, and worth checking when a name goes somewhere odd."
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "answers": [
+    {
+      "correct_index": 0,
+      "explanation": "Your device sends everything for other networks to the router. If it needed a router to get there, it could never start."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "Your private address means nothing outside your network. If yours did match, your device has a public address of its own, which happens at some universities and companies."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "ARP only works inside your own network. The frames went to the router's MAC address, with the website's IP address inside. It's the same thing you saw in the packet journey."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "Your device can't send a frame without a MAC address, so the ping itself never left. Only the ARP requests did."
+    }
+  ]
+}

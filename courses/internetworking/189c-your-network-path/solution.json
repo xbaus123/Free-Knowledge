@@ -1,0 +1,30 @@
+{
+  "answers": [
+    {
+      "correct_index": 1,
+      "explanation": "It's the first router every packet to another network goes through. It's often your DNS server as well, but that isn't why it's here. If you use a VPN, hop 1 may be the VPN's router instead."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "Packets have to go through hop 5 to reach hop 6. Many routers ignore these requests or limit how many they answer."
+    },
+    {
+      "accepted_answers": [
+        "1200",
+        "1200 km",
+        "1,200"
+      ],
+      "explanation": "12 ms of round trip, at 100 km for each one. It's a hard limit, because nothing travels faster than light."
+    },
+    {
+      "accepted_answers": [
+        "443"
+      ],
+      "explanation": "Most of your connections probably go there. Even apps that aren't browsers usually talk to their servers over HTTPS."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "The loopback address never leaves your computer. If it said 0.0.0.0:5432, others on your network might be able to connect."
+    }
+  ]
+}

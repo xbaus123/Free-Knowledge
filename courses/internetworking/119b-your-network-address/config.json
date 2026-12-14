@@ -1,0 +1,45 @@
+{
+  "type": "quiz",
+  "title": "Your Network: Address and Router",
+  "optional": true,
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "prompt": "Your router's address is inside your own network. Why does it have to be?",
+      "options": [
+        "So that your device can reach it directly, using ARP",
+        "Because routers always end in .1",
+        "So that websites can find it",
+        "Because DHCP only works with one address"
+      ]
+    },
+    {
+      "prompt": "On most networks, the address on your device and your public address are different. What explains that?",
+      "options": [
+        "Your device has two network cards",
+        "The website made a mistake",
+        "The router replaces your private address with its public one, using NAT",
+        "DNS changes it"
+      ]
+    },
+    {
+      "prompt": "You just exchanged packets with a website. Why isn't its address in your ARP table?",
+      "options": [
+        "The table was already full",
+        "Your device never needed its MAC address, only the router's",
+        "Websites don't have MAC addresses",
+        "It's hidden for security"
+      ]
+    },
+    {
+      "prompt": "What does an incomplete entry in the ARP table tell you?",
+      "options": [
+        "The device refused the connection",
+        "The device is on another network",
+        "Your device asked who has that address, and nobody answered",
+        "The router is broken"
+      ]
+    }
+  ]
+}

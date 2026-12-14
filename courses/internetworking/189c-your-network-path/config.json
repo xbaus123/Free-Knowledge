@@ -1,0 +1,44 @@
+{
+  "type": "quiz",
+  "title": "Your Network: The Way Out",
+  "optional": true,
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "prompt": "What should hop 1 be?",
+      "options": [
+        "The website's server",
+        "Your default gateway",
+        "Your own computer",
+        "Your DNS server"
+      ]
+    },
+    {
+      "prompt": "Hop 5 shows only stars, but hops 6 and 7 answer. What's the best explanation?",
+      "options": [
+        "The path is broken at hop 5",
+        "Hop 5 forwards packets, but doesn't send the messages traceroute needs",
+        "Hop 5 is switched off",
+        "Your computer skipped it"
+      ]
+    },
+    {
+      "type": "written",
+      "prompt": "A server replies in 12 ms. At most, how many kilometers away is it? (a number)"
+    },
+    {
+      "type": "written",
+      "prompt": "Which remote port do web pages over HTTPS use? (a number)"
+    },
+    {
+      "prompt": "A program on your laptop is listening on 127.0.0.1:5432. Who can connect to it?",
+      "options": [
+        "Anyone on the internet",
+        "Anyone on your Wi-Fi",
+        "Only programs on your laptop",
+        "Only your router"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "type": "quiz",
+  "title": "Your Network: Names",
+  "optional": true,
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "prompt": "You never typed in a DNS server. How did your device get one?",
+      "options": [
+        "It's built into the browser",
+        "DHCP provided it, along with your IP address",
+        "It asked a root server",
+        "ARP found it"
+      ]
+    },
+    {
+      "type": "written",
+      "prompt": "A resolver tells you a TTL of 120. You ask the same server again 45 seconds later, and nobody has refreshed the record. What TTL do you get? (a number)"
+    },
+    {
+      "prompt": "You ask twice, 5 seconds apart. The TTL goes from 176 to 34. What's the likely reason?",
+      "options": [
+        "The record is broken",
+        "Your clock is wrong",
+        "The two answers came from different servers, each with its own cache",
+        "The website changed its address"
+      ]
+    },
+    {
+      "prompt": "Two resolvers give you different addresses for the same big website. What's the most likely reason?",
+      "options": [
+        "One of them has been hacked",
+        "The site has many servers, and gives out different ones",
+        "One of them is using IPv6",
+        "DNS only works with one resolver"
+      ]
+    },
+    {
+      "type": "true_false",
+      "prompt": "If your hosts file has a line for a name, your browser normally uses that address without asking DNS."
+    }
+  ]
+}
