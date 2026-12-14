@@ -155,6 +155,14 @@ export interface Scene {
   new_packet?: boolean;
   note?: string;
   packet?: PacketField[];
+  /** What the device knows. Each table stays on show, by name, until a later scene replaces it. */
+  tables?: SceneTable[];
+}
+
+export interface SceneTable {
+  name: string;
+  columns: string[];
+  rows: string[][];
 }
 
 export interface PacketField {

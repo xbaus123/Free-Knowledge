@@ -161,7 +161,15 @@ Add `"immediate_feedback": true` to check each answer as soon as the learner pic
 { "answers": [{ "correct_parts": [1] }, { "accepted_answers": ["63"] }] }
 ```
 
-`x` and `y` are percentages of the map. `kind` picks the icon: `laptop`, `phone`, `server`, `printer`, `switch`, `router`, `firewall`, or `cloud`. A question without a `scene` keeps the previous one. Set `"new_packet": true` on a scene that starts following a different packet, so it doesn't count as the old one moving. With `"on_diagram": true`, a click question is answered on the map, and `correct_parts` counts the `nodes` from 0. The other question types work too. Answers are always checked one at a time, whatever `immediate_feedback` says. Learners' apps receive every scene at the start, so keep a scene from giving away its own question's answer.
+`x` and `y` are percentages of the map. `kind` picks the icon: `laptop`, `phone`, `server`, `printer`, `switch`, `router`, `firewall`, or `cloud`. A question without a `scene` keeps the previous one. Set `"new_packet": true` on a scene that starts following a different packet, so it doesn't count as the old one moving. A scene can also have `tables`, which show what a device knows:
+
+```json
+"tables": [{ "name": "MAC address table", "columns": ["MAC address", "Port"], "rows": [["Laptop", "1"]] }]
+```
+
+A table stays on show, found by its `name`, until a later scene replaces it, and rows that are new get marked. Give it empty `rows` to start with, and learners see it fill in.
+
+With `"on_diagram": true`, a click question is answered on the map, and `correct_parts` counts the `nodes` from 0. The other question types work too. Answers are always checked one at a time, whatever `immediate_feedback` says. Learners' apps receive every scene at the start, so keep a scene from giving away its own question's answer.
 
 ### System design lessons
 

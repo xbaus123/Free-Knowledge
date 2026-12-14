@@ -1,11 +1,12 @@
 import { useState } from "react";
-import type { Diagram, DiagramNode, PacketField, Scene } from "../../lib/engine";
+import type { Diagram, DiagramNode, PacketField, Scene, SceneTable } from "../../lib/engine";
 import type { QuestionSource } from "../../lib/studio";
-import { DEVICE_KINDS, NetworkDiagram, sceneAt } from "../quiz/NetworkDiagram";
+import { DEVICE_KINDS, NetworkDiagram, sceneAt, tablesAt } from "../quiz/NetworkDiagram";
 import { inputClass } from "./StudioHome";
 
 const MAX_NODES = 16;
 const MAX_FIELDS = 12;
+const MAX_TABLES = 3;
 
 const NEW_DIAGRAM: Diagram = {
   nodes: [
@@ -200,12 +201,17 @@ export function SceneEditor({
     return (
       <div className="mb-3 flex items-center gap-3 text-xs text-zinc-500">
         {before ? "The packet stays where it was in the step before." : "No packet on the map yet."}
-        <button type="button" onClick={() => onChange(before ? { ...before, note: undefined, new_packet: undefined } : { at: diagram.nodes[0].id })} className={smallButton}>
+        <button type="button" onClick={() => onChange(before ? { ...before, note: undefined, new_packet: undefined, tables: undefined } : { at: diagram.nodes[0].id })} className={smallButton}>
           {before ? "Move the packet" : "Place the packet"}
         </button>
       </div>
     );
   }
+
+  const tables = own.tables ?? [];
+  const setTables = (next: SceneTable[]) => onChange({ ...own, tables: next.length ? next : undefined });
+  // Tables already on show that this step doesn't change yet.
+  const shown = tablesAt(questions, index - 1).filter((t) => !tables.some((x) => x.name === t.name));
 
   const packet = own.packet ?? [];
   const setPacket = (next: PacketField[]) => onChange({ ...own, packet: next.length ? next : undefined });
@@ -273,7 +279,85 @@ export function SceneEditor({
       <button type="button" disabled={packet.length >= MAX_FIELDS} onClick={() => setPacket([...packet, { name: "", value: "" }])} className={smallButton}>
         + Header field
       </button>
+      {tables.map((t, i) => (
+        <TableEditor
+          key={i}
+          table={t}
+          label={`Table ${i + 1}`}
+          onChange={(next) => setTables(tables.map((x, j) => (j === i ? next : x)))}
+          onRemove={() => setTables(tables.filter((_, j) => j !== i))}
+        />
+      ))}
+      <div className="flex flex-wrap items-center gap-1">
+        {shown.map((t) => (
+          <button key={t.name} type="button" disabled={tables.length >= MAX_TABLES} onClick={() => setTables([...tables, t])} className={smallButton}>
+            Change “{t.name}”
+          </button>
+        ))}
+        <button
+          type="button"
+          disabled={tables.length >= MAX_TABLES}
+          onClick={() => setTables([...tables, { name: "", columns: ["Address", "Port"], rows: [] }])}
+          className={smallButton}
+        >
+          + Device table
+        </button>
+      </div>
+      {shown.length > 0 && <p className="text-xs text-zinc-500">Tables from earlier steps stay on show until you change them. Learners see which rows are new.</p>}
       {before?.packet && !own.new_packet && <p className="text-xs text-zinc-500">Learners see which values changed since the last move.</p>}
+    </div>
+  );
+}
+
+const toText = (t: SceneTable) => [t.columns, ...t.rows].map((r) => r.join(" | ")).join("\n");
+const toTable = (name: string, text: string): SceneTable => {
+  const [columns = [], ...rows] = text
+    .split("\n")
+    .filter((line) => line.trim())
+    .map((line) => line.split("|").map((cell) => cell.trim()));
+  return { name, columns, rows };
+};
+
+/** A device's table as text: headings on the first line, then one row per line. */
+function TableEditor({ table, label, onChange, onRemove }: { table: SceneTable; label: string; onChange: (table: SceneTable) => void; onRemove: () => void }) {
+  // What's typed is kept as is while it still means the same table, so spaces
+  // and unfinished lines aren't tidied away mid-word.
+  const [typed, setTyped] = useState(() => toText(table));
+  const text = toText(toTable(table.name, typed)) === toText(table) ? typed : toText(table);
+  const uneven = table.rows.findIndex((r) => r.length !== table.columns.length);
+
+  return (
+    <div className="space-y-1.5 rounded border border-zinc-800 p-2">
+      <div className="flex items-center gap-2">
+        <input
+          value={table.name}
+          onChange={(e) => onChange({ ...table, name: e.target.value })}
+          aria-label={`${label} name`}
+          placeholder="Table name, such as “MAC address table”"
+          className={`${compactInput} flex-1`}
+        />
+        <button type="button" aria-label={`Remove ${label.toLowerCase()}`} onClick={onRemove} className="rounded px-1.5 py-1 text-xs text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200">
+          ✕
+        </button>
+      </div>
+      <textarea
+        value={text}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          onChange(toTable(table.name, e.target.value));
+        }}
+        rows={Math.max(3, text.split("\n").length)}
+        spellCheck={false}
+        aria-label={`${label} rows`}
+        className={`${inputClass} font-mono text-[13px]`}
+      />
+      {uneven >= 0 ? (
+        <p className="text-xs text-amber-300">
+          Row {uneven + 1} doesn't have the same number of columns as the headings.
+        </p>
+      ) : (
+        <p className="text-xs text-zinc-500">Headings on the first line, then one row per line. Put | between columns.</p>
+      )}
     </div>
   );
 }

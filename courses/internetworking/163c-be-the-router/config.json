@@ -1,0 +1,345 @@
+{
+  "type": "quiz",
+  "title": "Be the Device: Router",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "diagram": {
+    "nodes": [
+      {
+        "id": "laptop",
+        "label": "Laptop",
+        "kind": "laptop",
+        "x": 0,
+        "y": 0,
+        "detail": "10.1.0.5"
+      },
+      {
+        "id": "server",
+        "label": "Server",
+        "kind": "server",
+        "x": 0,
+        "y": 100,
+        "detail": "10.2.0.20"
+      },
+      {
+        "id": "router",
+        "label": "You",
+        "kind": "router",
+        "x": 45,
+        "y": 50
+      },
+      {
+        "id": "r2",
+        "label": "Router 2",
+        "kind": "router",
+        "x": 100,
+        "y": 100,
+        "detail": "10.9.0.2"
+      },
+      {
+        "id": "isp",
+        "label": "ISP router",
+        "kind": "cloud",
+        "x": 100,
+        "y": 0,
+        "detail": "203.0.113.1"
+      }
+    ],
+    "links": [
+      [
+        "laptop",
+        "router"
+      ],
+      [
+        "server",
+        "router"
+      ],
+      [
+        "router",
+        "r2"
+      ],
+      [
+        "router",
+        "isp"
+      ]
+    ]
+  },
+  "questions": [
+    {
+      "type": "click",
+      "prompt": "Click the device you'll send it to next.",
+      "on_diagram": true,
+      "scene": {
+        "at": "router",
+        "new_packet": true,
+        "note": "Packet 1 arrives from the laptop, in a frame addressed to you.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.0.20"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Routes",
+            "columns": [
+              "Destination",
+              "Next hop"
+            ],
+            "rows": [
+              [
+                "10.1.0.0/24",
+                "connected"
+              ],
+              [
+                "10.2.0.0/24",
+                "connected"
+              ],
+              [
+                "10.3.0.0/16",
+                "10.9.0.2"
+              ],
+              [
+                "0.0.0.0/0",
+                "203.0.113.1"
+              ]
+            ]
+          },
+          {
+            "name": "ARP table",
+            "columns": [
+              "IP address",
+              "MAC address"
+            ],
+            "rows": [
+              [
+                "10.1.0.5",
+                "Laptop"
+              ],
+              [
+                "10.9.0.2",
+                "Router 2"
+              ],
+              [
+                "203.0.113.1",
+                "ISP router"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "To build the new frame, you need the server's MAC address. What do you do?",
+      "options": [
+        "Use the laptop's MAC address, since it sent the packet",
+        "Broadcast an ARP request on 10.2.0.0/24",
+        "Broadcast an ARP request on every network",
+        "Drop the packet"
+      ]
+    },
+    {
+      "type": "written",
+      "prompt": "What TTL do you write in the packet before you send it? (a number)",
+      "scene": {
+        "at": "router",
+        "note": "The server answered, so now you have its MAC address.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.0.20"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ],
+        "tables": [
+          {
+            "name": "ARP table",
+            "columns": [
+              "IP address",
+              "MAC address"
+            ],
+            "rows": [
+              [
+                "10.1.0.5",
+                "Laptop"
+              ],
+              [
+                "10.9.0.2",
+                "Router 2"
+              ],
+              [
+                "203.0.113.1",
+                "ISP router"
+              ],
+              [
+                "10.2.0.20",
+                "Server"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Click the device you'll send it to next.",
+      "on_diagram": true,
+      "scene": {
+        "at": "router",
+        "new_packet": true,
+        "note": "Packet 2. The laptop opens a website.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "198.51.100.7"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "Which address goes in the new frame's destination, and which stays in the packet's destination?",
+      "options": [
+        "Frame: the website. Packet: the website",
+        "Frame: the ISP router. Packet: the ISP router",
+        "Frame: the ISP router. Packet: the website",
+        "Frame: the website. Packet: the ISP router"
+      ]
+    },
+    {
+      "prompt": "What do you do with this one?",
+      "options": [
+        "Forward it with a TTL of 0",
+        "Set the TTL back to 64 and forward it",
+        "Drop it without telling anyone",
+        "Drop it, and send an ICMP Time Exceeded message"
+      ],
+      "scene": {
+        "at": "router",
+        "new_packet": true,
+        "note": "Packet 3 comes from the laptop, with very little time left.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "198.51.100.7"
+          },
+          {
+            "name": "TTL",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Click the device you'll send that ICMP message to.",
+      "on_diagram": true
+    },
+    {
+      "type": "click",
+      "prompt": "Click the device you'll send it to next.",
+      "on_diagram": true,
+      "scene": {
+        "at": "router",
+        "new_packet": true,
+        "note": "Packet 4. The server sends something to another office.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.2.0.20"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.3.7.7"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "You send an ARP request for 10.2.0.99 three times, and nobody answers. What now?",
+      "options": [
+        "Send the packet to the ISP router instead",
+        "Send it to the server, which is on the same network",
+        "Drop it, and send the laptop an ICMP Destination Unreachable message",
+        "Keep it until 10.2.0.99 is switched on"
+      ],
+      "scene": {
+        "at": "router",
+        "new_packet": true,
+        "note": "Packet 5. The laptop tries an address that should be on the server's network.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.0.99"
+          },
+          {
+            "name": "TTL",
+            "value": "64"
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "Your routes say you could deliver this. Why should you drop it?",
+      "options": [
+        "The TTL is too low",
+        "A packet from the Internet can't really have come from 10.1.0.5",
+        "The server isn't in your ARP table",
+        "You have no route to 10.2.0.20"
+      ],
+      "scene": {
+        "at": "isp",
+        "new_packet": true,
+        "note": "Packet 6 arrives from the ISP router. Look carefully at who it says it's from.",
+        "packet": [
+          {
+            "name": "Source IP",
+            "value": "10.1.0.5"
+          },
+          {
+            "name": "Destination IP",
+            "value": "10.2.0.20"
+          },
+          {
+            "name": "TTL",
+            "value": "57"
+          }
+        ]
+      }
+    }
+  ]
+}

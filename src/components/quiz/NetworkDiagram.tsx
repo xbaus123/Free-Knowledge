@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import type { Diagram, DiagramNode, PacketField, Scene } from "../../lib/engine";
+import type { Diagram, DiagramNode, PacketField, Scene, SceneTable } from "../../lib/engine";
 import type { PartTone } from "./ClickableText";
 
 /** Device kinds with an icon, in the order the Studio offers them. */
@@ -153,5 +153,55 @@ export function PacketHeaders({ fields, before }: { fields: PacketField[]; befor
         );
       })}
     </dl>
+  );
+}
+
+/** The tables on show during question i: the latest of each name, in order of first appearance. */
+export function tablesAt(questions: { scene?: Scene }[], i: number): SceneTable[] {
+  const byName = new Map<string, SceneTable>();
+  for (const q of questions.slice(0, i + 1)) for (const t of q.scene?.tables ?? []) byName.set(t.name, t);
+  return [...byName.values()];
+}
+
+/** A device's table, marking the rows that are new since `before`. */
+export function DeviceTable({ table, before }: { table: SceneTable; before?: SceneTable }) {
+  const old = new Set(before?.rows.map((r) => r.join("\0")));
+  return (
+    <div className="overflow-x-auto rounded border border-zinc-800 bg-zinc-900/60">
+      <table className="w-full text-left">
+        <caption className="px-3 pt-2 pb-1 text-left text-xs font-medium text-zinc-300">{table.name}</caption>
+        <thead>
+          <tr className="border-b border-zinc-800 text-xs text-zinc-400">
+            {table.columns.map((c, i) => (
+              <th key={i} className="px-3 py-1 font-normal whitespace-nowrap">
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="font-mono text-[13px] text-zinc-100">
+          {table.rows.map((r, i) => {
+            const isNew = !!before && !old.has(r.join("\0"));
+            return (
+              <tr key={i} className={isNew ? "bg-amber-950/40" : undefined}>
+                {r.map((cell, j) => (
+                  <td key={j} className="px-3 py-1 whitespace-nowrap">
+                    {cell}
+                    {isNew && j === r.length - 1 && <span className="ml-2 font-sans text-xs font-medium text-amber-300">new</span>}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+          {table.rows.length === 0 && (
+            <tr>
+              <td colSpan={table.columns.length} className="px-3 py-1 font-sans text-zinc-500">
+                Empty
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }

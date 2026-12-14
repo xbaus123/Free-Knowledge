@@ -1,0 +1,72 @@
+{
+  "answers": [
+    {
+      "accepted_answers": [
+        "1",
+        "rule 1",
+        "one"
+      ],
+      "explanation": "Anyone may start a connection to the web server on port 443. You let it through, and write the connection down."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "Both addresses and both ports match the row in your table, the other way around. Packets in a known connection don't get checked against the rules."
+    },
+    {
+      "accepted_answers": [
+        "5",
+        "rule 5",
+        "five"
+      ],
+      "explanation": "Rule 1 has the right server but the wrong port, and nothing else matches until the last rule. You never had to write a rule about port 22."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "They can't tell if there's a firewall, or a server that's off, or nothing there at all. If you had rejected it, they would know that something is."
+    },
+    {
+      "accepted_answers": [
+        "3",
+        "rule 3",
+        "three"
+      ],
+      "explanation": "Rule 4 would allow it, but you never get that far. The first match decides."
+    },
+    {
+      "accepted_answers": [
+        "4",
+        "rule 4",
+        "four"
+      ],
+      "explanation": "The website isn't in 10.0.3.0/24, so rule 3 doesn't match. Rule 4 lets the office connect to anything else."
+    },
+    {
+      "correct_parts": [
+        4
+      ],
+      "explanation": "It's the reply to the connection the laptop started, and it's in your table."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "It's dressed up as a reply, with the right port numbers and flags. But the laptop never connected to 192.0.2.66, so there's no row for it, and rule 5 denies it."
+    },
+    {
+      "correct_parts": [
+        6
+      ],
+      "explanation": "Rule 2 allows exactly this: one server, to one other server, on one port. That's least privilege."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "Rule 2 is only for port 5432, and rule 5 catches the rest. The attacker has the web server, but you've kept them from logging in to the database."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "Rule 3 matches first and denies it, so rule 6 is never reached. Deleting rule 5 wouldn't help with that, and it would let in everything else. Rule order is one of the most common firewall mistakes."
+    }
+  ]
+}

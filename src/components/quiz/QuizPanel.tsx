@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Diagram, GradeResult, QuizQuestion, QuizResponse, TestResult } from "../../lib/engine";
 import { parseClickContent } from "../../lib/regions";
 import { ClickableText, type PartTone } from "./ClickableText";
-import { NetworkDiagram, PacketHeaders, sceneAt } from "./NetworkDiagram";
+import { DeviceTable, NetworkDiagram, PacketHeaders, sceneAt, tablesAt } from "./NetworkDiagram";
 
 interface Props {
   questions: QuizQuestion[];
@@ -212,6 +212,8 @@ export function QuizPanel({ questions, diagram, initialAnswers, initialTried, co
 
   const scene = diagram && sceneAt(questions, step);
   const sceneStart = diagram ? questions.findIndex((q) => q.scene === scene) : 0;
+  const tables = diagram ? tablesAt(questions, step) : [];
+  const tablesBefore = diagram ? tablesAt(questions, sceneStart - 1) : [];
   const onMap = diagram && questions[step]?.on_diagram;
   const mapLocked = verdicts[step]?.status === "pass";
 
@@ -250,7 +252,18 @@ export function QuizPanel({ questions, diagram, initialAnswers, initialTried, co
               toneOf={onMap ? (node) => partTone(step, node) : undefined}
             />
             {scene?.note && <p className="text-sm text-zinc-300">{scene.note}</p>}
-            {!!scene?.packet?.length && <PacketHeaders fields={scene.packet} before={scene.new_packet ? undefined : sceneAt(questions, sceneStart - 1)?.packet} />}
+            <div className="flex flex-wrap items-start gap-3">
+              {!!scene?.packet?.length && (
+                <div className="min-w-0 flex-[1_1_12.5rem]">
+                  <PacketHeaders fields={scene.packet} before={scene.new_packet ? undefined : sceneAt(questions, sceneStart - 1)?.packet} />
+                </div>
+              )}
+              {tables.map((t) => (
+                <div key={t.name} className="max-w-full min-w-0 flex-[1_1_auto]">
+                  <DeviceTable table={t} before={tablesBefore.find((b) => b.name === t.name)} />
+                </div>
+              ))}
+            </div>
           </div>
         )}
         {immediate && !diagram && (

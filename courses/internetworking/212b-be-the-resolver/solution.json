@@ -1,0 +1,62 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "Nothing is cached, not even who runs .com. The root servers' addresses are built into you, so that's always somewhere to start."
+    },
+    {
+      "correct_parts": [
+        4
+      ],
+      "explanation": "The root server doesn't know the address, and it doesn't go and find out. It only points you one step closer. That's a referral."
+    },
+    {
+      "correct_parts": [
+        5
+      ],
+      "explanation": "Another referral. This one is to the server in charge of example.com, so it should know the answer."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "A CNAME says that the real name is something else. The laptop asked for an address, so you keep going with the new name."
+    },
+    {
+      "correct_parts": [
+        5
+      ],
+      "explanation": "\"Start again\" means going back to your cache, not back to the root. You know who is in charge of example.com, so you ask them directly."
+    },
+    {
+      "correct_parts": [
+        0
+      ],
+      "explanation": "It asked one question and gets one answer. You did all the walking."
+    },
+    {
+      "accepted_answers": [
+        "0",
+        "zero",
+        "none"
+      ],
+      "explanation": "Both records are in your cache and still good, so you can answer immediately. This is why most lookups are so fast."
+    },
+    {
+      "correct_parts": [
+        5
+      ],
+      "explanation": "The name isn't in your cache, but the server in charge of example.com is. You skip the root and .com."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "The name server is in charge of example.com, so its \"no\" is final. You cache that as well, so the next person with the same typo gets a quick answer."
+    },
+    {
+      "correct_parts": [
+        5
+      ],
+      "explanation": "The CNAME is good until 11:00, but the address ran out at 10:05, so you need a new one for web.example.com. If the address had changed, this is when you'd find out."
+    }
+  ]
+}

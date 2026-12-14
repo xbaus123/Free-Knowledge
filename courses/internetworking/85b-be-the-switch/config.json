@@ -1,0 +1,513 @@
+{
+  "type": "quiz",
+  "title": "Be the Device: Switch",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "diagram": {
+    "nodes": [
+      {
+        "id": "laptop",
+        "label": "Laptop",
+        "kind": "laptop",
+        "x": 0,
+        "y": 0,
+        "detail": "port 1"
+      },
+      {
+        "id": "printer",
+        "label": "Printer",
+        "kind": "printer",
+        "x": 0,
+        "y": 100,
+        "detail": "port 2"
+      },
+      {
+        "id": "switch",
+        "label": "You",
+        "kind": "switch",
+        "x": 35,
+        "y": 50
+      },
+      {
+        "id": "server",
+        "label": "Server",
+        "kind": "server",
+        "x": 70,
+        "y": 0,
+        "detail": "port 3"
+      },
+      {
+        "id": "hub",
+        "label": "Hub",
+        "kind": "switch",
+        "x": 65,
+        "y": 80,
+        "detail": "port 4"
+      },
+      {
+        "id": "camera",
+        "label": "Camera",
+        "kind": "phone",
+        "x": 100,
+        "y": 50
+      },
+      {
+        "id": "phone",
+        "label": "Phone",
+        "kind": "phone",
+        "x": 100,
+        "y": 100
+      }
+    ],
+    "links": [
+      [
+        "laptop",
+        "switch"
+      ],
+      [
+        "printer",
+        "switch"
+      ],
+      [
+        "switch",
+        "server"
+      ],
+      [
+        "switch",
+        "hub"
+      ],
+      [
+        "hub",
+        "camera"
+      ],
+      [
+        "hub",
+        "phone"
+      ]
+    ]
+  },
+  "questions": [
+    {
+      "prompt": "First, learn. What does this frame tell you?",
+      "options": [
+        "The server is on port 3",
+        "The laptop is on port 1",
+        "Both of those",
+        "Nothing, until the server answers"
+      ],
+      "scene": {
+        "at": "switch",
+        "new_packet": true,
+        "note": "You've just been switched on. A frame arrives from the laptop.",
+        "packet": [
+          {
+            "name": "Arrived on port",
+            "value": "1"
+          },
+          {
+            "name": "Source MAC",
+            "value": "Laptop"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Server"
+          }
+        ],
+        "tables": [
+          {
+            "name": "MAC address table",
+            "columns": [
+              "MAC address",
+              "Port"
+            ],
+            "rows": []
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Where do you send this frame? Select every port, by clicking the device plugged into it.",
+      "on_diagram": true,
+      "multiple": true,
+      "scene": {
+        "at": "switch",
+        "note": "The laptop is in your table now. The frame still needs to go out.",
+        "packet": [
+          {
+            "name": "Arrived on port",
+            "value": "1"
+          },
+          {
+            "name": "Source MAC",
+            "value": "Laptop"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Server"
+          }
+        ],
+        "tables": [
+          {
+            "name": "MAC address table",
+            "columns": [
+              "MAC address",
+              "Port"
+            ],
+            "rows": [
+              [
+                "Laptop",
+                "1"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Where do you send this frame? Select every port, by clicking the device plugged into it.",
+      "on_diagram": true,
+      "multiple": true,
+      "scene": {
+        "at": "switch",
+        "new_packet": true,
+        "note": "The server replies, so you learn where it is too.",
+        "packet": [
+          {
+            "name": "Arrived on port",
+            "value": "3"
+          },
+          {
+            "name": "Source MAC",
+            "value": "Server"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Laptop"
+          }
+        ],
+        "tables": [
+          {
+            "name": "MAC address table",
+            "columns": [
+              "MAC address",
+              "Port"
+            ],
+            "rows": [
+              [
+                "Laptop",
+                "1"
+              ],
+              [
+                "Server",
+                "3"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Where do you send this frame? Select every port, by clicking the device plugged into it.",
+      "on_diagram": true,
+      "multiple": true,
+      "scene": {
+        "at": "switch",
+        "new_packet": true,
+        "note": "The laptop sends to the server again.",
+        "packet": [
+          {
+            "name": "Arrived on port",
+            "value": "1"
+          },
+          {
+            "name": "Source MAC",
+            "value": "Laptop"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Server"
+          }
+        ]
+      }
+    },
+    {
+      "type": "written",
+      "prompt": "The camera isn't plugged into you: it's behind a hub. Which port number do you write next to it?",
+      "scene": {
+        "at": "switch",
+        "new_packet": true,
+        "note": "The camera wants a MAC address, so it sends an ARP request. That's a broadcast.",
+        "packet": [
+          {
+            "name": "Source MAC",
+            "value": "Camera"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "everyone"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Where do you send this frame? Select every port, by clicking the device plugged into it.",
+      "on_diagram": true,
+      "multiple": true,
+      "scene": {
+        "at": "switch",
+        "note": "You've learned the camera. The broadcast still needs to go out.",
+        "packet": [
+          {
+            "name": "Arrived on port",
+            "value": "4"
+          },
+          {
+            "name": "Source MAC",
+            "value": "Camera"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "everyone"
+          }
+        ],
+        "tables": [
+          {
+            "name": "MAC address table",
+            "columns": [
+              "MAC address",
+              "Port"
+            ],
+            "rows": [
+              [
+                "Laptop",
+                "1"
+              ],
+              [
+                "Server",
+                "3"
+              ],
+              [
+                "Camera",
+                "4"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "What do you do with this frame?",
+      "options": [
+        "Send it out of port 4",
+        "Flood it",
+        "Drop it",
+        "Send it to the server"
+      ],
+      "scene": {
+        "at": "switch",
+        "new_packet": true,
+        "note": "The phone sends a frame to the camera. A hub copies every frame to all its ports, so you get one too.",
+        "packet": [
+          {
+            "name": "Arrived on port",
+            "value": "4"
+          },
+          {
+            "name": "Source MAC",
+            "value": "Phone"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Camera"
+          }
+        ],
+        "tables": [
+          {
+            "name": "MAC address table",
+            "columns": [
+              "MAC address",
+              "Port"
+            ],
+            "rows": [
+              [
+                "Laptop",
+                "1"
+              ],
+              [
+                "Server",
+                "3"
+              ],
+              [
+                "Camera",
+                "4"
+              ],
+              [
+                "Phone",
+                "4"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Where do you send this frame? Select every port, by clicking the device plugged into it.",
+      "on_diagram": true,
+      "multiple": true,
+      "scene": {
+        "at": "switch",
+        "new_packet": true,
+        "note": "The server has been silent for over 5 minutes, so you've deleted its row. Now the laptop sends to it.",
+        "packet": [
+          {
+            "name": "Arrived on port",
+            "value": "1"
+          },
+          {
+            "name": "Source MAC",
+            "value": "Laptop"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Server"
+          }
+        ],
+        "tables": [
+          {
+            "name": "MAC address table",
+            "columns": [
+              "MAC address",
+              "Port"
+            ],
+            "rows": [
+              [
+                "Laptop",
+                "1"
+              ],
+              [
+                "Camera",
+                "4"
+              ],
+              [
+                "Phone",
+                "4"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "What do you do with your table?",
+      "options": [
+        "Keep the server on port 3, because you learned that first",
+        "Move the server to port 4",
+        "Give the server two rows, one for each port",
+        "Ask the server to prove who it is"
+      ],
+      "scene": {
+        "at": "switch",
+        "new_packet": true,
+        "note": "The server replied, and you relearned it. Then the phone, which has been hacked, sends a frame using the server's MAC address.",
+        "packet": [
+          {
+            "name": "Arrived on port",
+            "value": "4"
+          },
+          {
+            "name": "Source MAC",
+            "value": "Server"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "everyone"
+          }
+        ],
+        "tables": [
+          {
+            "name": "MAC address table",
+            "columns": [
+              "MAC address",
+              "Port"
+            ],
+            "rows": [
+              [
+                "Laptop",
+                "1"
+              ],
+              [
+                "Camera",
+                "4"
+              ],
+              [
+                "Phone",
+                "4"
+              ],
+              [
+                "Server",
+                "3"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Where do you send this frame? Select every port, by clicking the device plugged into it.",
+      "on_diagram": true,
+      "multiple": true,
+      "scene": {
+        "at": "switch",
+        "new_packet": true,
+        "note": "The laptop sends to the server.",
+        "packet": [
+          {
+            "name": "Arrived on port",
+            "value": "1"
+          },
+          {
+            "name": "Source MAC",
+            "value": "Laptop"
+          },
+          {
+            "name": "Destination MAC",
+            "value": "Server"
+          }
+        ],
+        "tables": [
+          {
+            "name": "MAC address table",
+            "columns": [
+              "MAC address",
+              "Port"
+            ],
+            "rows": [
+              [
+                "Laptop",
+                "1"
+              ],
+              [
+                "Camera",
+                "4"
+              ],
+              [
+                "Phone",
+                "4"
+              ],
+              [
+                "Server",
+                "4"
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

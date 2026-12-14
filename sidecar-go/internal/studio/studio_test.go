@@ -383,7 +383,8 @@ func TestJourneyEditing(t *testing.T) {
 	}
 	src.Questions = []QuestionSource{
 		{Type: course.QuestionClick, Prompt: "Where next?", OnDiagram: true, Content: "stale", CorrectParts: []int{1},
-			Scene: &course.Scene{At: "a", NewPacket: true, Note: "Leaving", Packet: []course.PacketField{{Name: "TTL", Value: "64"}}}},
+			Scene: &course.Scene{At: "a", NewPacket: true, Note: "Leaving", Packet: []course.PacketField{{Name: "TTL", Value: "64"}},
+				Tables: []course.SceneTable{{Name: "MAC table", Columns: []string{"MAC", "Port"}, Rows: [][]string{{"Laptop", "1"}}}}}},
 		{Prompt: "TTL now?", Options: []string{"63", "64"}},
 	}
 	if err := s.SaveLesson(id, src); err != nil {
@@ -392,7 +393,7 @@ func TestJourneyEditing(t *testing.T) {
 	got := must(s.Lesson(id, lid))
 	q := got.Questions[0]
 	if got.Diagram == nil || len(got.Diagram.Links) != 1 || got.Diagram.Nodes[1].Detail != "10.0.0.1" || !q.OnDiagram || q.Content != "" ||
-		q.Scene == nil || !q.Scene.NewPacket || q.Scene.Packet[0].Value != "64" || got.Questions[1].Scene != nil || !got.ImmediateFeedback {
+		q.Scene == nil || !q.Scene.NewPacket || q.Scene.Tables[0].Rows[0][1] != "1" || q.Scene.Packet[0].Value != "64" || got.Questions[1].Scene != nil || !got.ImmediateFeedback {
 		t.Fatalf("round trip: %+v %+v", got.Diagram, got.Questions)
 	}
 	if d := must(s.CheckLesson(context.Background(), id, lid)); !d.OK {
@@ -408,6 +409,12 @@ func TestJourneyEditing(t *testing.T) {
 		"dangling link":  func(l *LessonSource) { l.Diagram.Links[0][1] = "gone" },
 		"packet nowhere": func(l *LessonSource) { l.Questions[0].Scene.At = "gone" },
 		"unnamed field":  func(l *LessonSource) { l.Questions[0].Scene.Packet[0].Name = "" },
+		"unnamed table":  func(l *LessonSource) { l.Questions[0].Scene.Tables[0].Name = "" },
+		"uneven table":   func(l *LessonSource) { l.Questions[0].Scene.Tables[0].Rows[0] = []string{"Laptop"} },
+		"repeated table": func(l *LessonSource) {
+			s := l.Questions[0].Scene
+			s.Tables = append(s.Tables, s.Tables[0])
+		},
 		"no such device": func(l *LessonSource) { l.Questions[0].CorrectParts = []int{2} },
 	} {
 		bad := must(s.Lesson(id, lid))

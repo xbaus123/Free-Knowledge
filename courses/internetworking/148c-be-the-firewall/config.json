@@ -1,0 +1,516 @@
+{
+  "type": "quiz",
+  "title": "Be the Device: Firewall",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "diagram": {
+    "nodes": [
+      {
+        "id": "customer",
+        "label": "Customer",
+        "kind": "laptop",
+        "x": 0,
+        "y": 0,
+        "detail": "203.0.113.50"
+      },
+      {
+        "id": "site",
+        "label": "Website",
+        "kind": "cloud",
+        "x": 20,
+        "y": 50,
+        "detail": "198.51.100.80"
+      },
+      {
+        "id": "stranger",
+        "label": "Stranger",
+        "kind": "laptop",
+        "x": 0,
+        "y": 100,
+        "detail": "192.0.2.66"
+      },
+      {
+        "id": "fw",
+        "label": "You",
+        "kind": "firewall",
+        "x": 50,
+        "y": 50
+      },
+      {
+        "id": "laptop",
+        "label": "Laptop",
+        "kind": "laptop",
+        "x": 100,
+        "y": 0,
+        "detail": "10.0.1.5"
+      },
+      {
+        "id": "web",
+        "label": "Web server",
+        "kind": "server",
+        "x": 80,
+        "y": 50,
+        "detail": "10.0.2.10"
+      },
+      {
+        "id": "db",
+        "label": "Database",
+        "kind": "server",
+        "x": 100,
+        "y": 100,
+        "detail": "10.0.3.20"
+      }
+    ],
+    "links": [
+      [
+        "customer",
+        "fw"
+      ],
+      [
+        "site",
+        "fw"
+      ],
+      [
+        "stranger",
+        "fw"
+      ],
+      [
+        "laptop",
+        "fw"
+      ],
+      [
+        "web",
+        "fw"
+      ],
+      [
+        "db",
+        "fw"
+      ]
+    ]
+  },
+  "questions": [
+    {
+      "type": "written",
+      "prompt": "Which rule decides? (its number)",
+      "scene": {
+        "at": "customer",
+        "new_packet": true,
+        "note": "A customer opens your website.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "203.0.113.50:50100"
+          },
+          {
+            "name": "To",
+            "value": "10.0.2.10:443"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Rules",
+            "columns": [
+              "#",
+              "From",
+              "To",
+              "Port",
+              "Action"
+            ],
+            "rows": [
+              [
+                "1",
+                "any",
+                "10.0.2.10",
+                "443",
+                "allow"
+              ],
+              [
+                "2",
+                "10.0.2.10",
+                "10.0.3.20",
+                "5432",
+                "allow"
+              ],
+              [
+                "3",
+                "10.0.1.0/24",
+                "10.0.3.0/24",
+                "any",
+                "deny"
+              ],
+              [
+                "4",
+                "10.0.1.0/24",
+                "any",
+                "any",
+                "allow"
+              ],
+              [
+                "5",
+                "any",
+                "any",
+                "any",
+                "deny"
+              ]
+            ]
+          },
+          {
+            "name": "Connections",
+            "columns": [
+              "Started by",
+              "To"
+            ],
+            "rows": []
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "No rule lets the web server send to this customer. What do you do?",
+      "options": [
+        "Drop it, because rule 5 matches",
+        "Allow it, because it belongs to a connection in your table",
+        "Allow it, because rule 1 works in both directions",
+        "Drop it, and tell the customer to try again"
+      ],
+      "scene": {
+        "at": "web",
+        "new_packet": true,
+        "note": "The web server replies.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "10.0.2.10:443"
+          },
+          {
+            "name": "To",
+            "value": "203.0.113.50:50100"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN, ACK"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Connections",
+            "columns": [
+              "Started by",
+              "To"
+            ],
+            "rows": [
+              [
+                "203.0.113.50:50100",
+                "10.0.2.10:443"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "written",
+      "prompt": "Which rule decides? (its number)",
+      "scene": {
+        "at": "stranger",
+        "new_packet": true,
+        "note": "Someone you don't know tries the web server on port 22, which is for remote logins.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "192.0.2.66:40022"
+          },
+          {
+            "name": "To",
+            "value": "10.0.2.10:22"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN"
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "You drop it without a word. What does the stranger see?",
+      "options": [
+        "An error that says the port is closed",
+        "A message from the web server",
+        "Nothing, so they wait and try again",
+        "The login page"
+      ]
+    },
+    {
+      "type": "written",
+      "prompt": "Which rule decides? (its number)",
+      "scene": {
+        "at": "laptop",
+        "new_packet": true,
+        "note": "A laptop in the office tries to reach the database directly.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "10.0.1.5:51000"
+          },
+          {
+            "name": "To",
+            "value": "10.0.3.20:5432"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN"
+          }
+        ]
+      }
+    },
+    {
+      "type": "written",
+      "prompt": "Which rule decides? (its number)",
+      "scene": {
+        "at": "laptop",
+        "new_packet": true,
+        "note": "The same laptop opens a website.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "10.0.1.5:51001"
+          },
+          {
+            "name": "To",
+            "value": "198.51.100.80:443"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Click the device you pass it to. If you're dropping it, click yourself.",
+      "on_diagram": true,
+      "scene": {
+        "at": "site",
+        "new_packet": true,
+        "note": "A packet arrives from outside.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "198.51.100.80:443"
+          },
+          {
+            "name": "To",
+            "value": "10.0.1.5:51001"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN, ACK"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Connections",
+            "columns": [
+              "Started by",
+              "To"
+            ],
+            "rows": [
+              [
+                "203.0.113.50:50100",
+                "10.0.2.10:443"
+              ],
+              [
+                "10.0.1.5:51001",
+                "198.51.100.80:443"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Click the device you pass it to. If you're dropping it, click yourself.",
+      "on_diagram": true,
+      "scene": {
+        "at": "stranger",
+        "new_packet": true,
+        "note": "Another packet arrives from outside.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "192.0.2.66:443"
+          },
+          {
+            "name": "To",
+            "value": "10.0.1.5:51001"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN, ACK"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Click the device you pass it to. If you're dropping it, click yourself.",
+      "on_diagram": true,
+      "scene": {
+        "at": "web",
+        "new_packet": true,
+        "note": "The web server needs some data.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "10.0.2.10:33000"
+          },
+          {
+            "name": "To",
+            "value": "10.0.3.20:5432"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Click the device you pass it to. If you're dropping it, click yourself.",
+      "on_diagram": true,
+      "scene": {
+        "at": "web",
+        "new_packet": true,
+        "note": "An attacker has broken into the web server. From there, they try to log in to the database.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "10.0.2.10:33001"
+          },
+          {
+            "name": "To",
+            "value": "10.0.3.20:22"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Connections",
+            "columns": [
+              "Started by",
+              "To"
+            ],
+            "rows": [
+              [
+                "203.0.113.50:50100",
+                "10.0.2.10:443"
+              ],
+              [
+                "10.0.1.5:51001",
+                "198.51.100.80:443"
+              ],
+              [
+                "10.0.2.10:33000",
+                "10.0.3.20:5432"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "It still doesn't work. How do you fix it?",
+      "options": [
+        "Add the rule a second time",
+        "Move rule 6 above rule 3",
+        "Delete rule 5",
+        "Restart the laptop"
+      ],
+      "scene": {
+        "at": "laptop",
+        "new_packet": true,
+        "note": "The laptop's owner now needs the database for their job. Someone adds rule 6 to allow it, and they try again.",
+        "packet": [
+          {
+            "name": "From",
+            "value": "10.0.1.5:51002"
+          },
+          {
+            "name": "To",
+            "value": "10.0.3.20:5432"
+          },
+          {
+            "name": "TCP flags",
+            "value": "SYN"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Rules",
+            "columns": [
+              "#",
+              "From",
+              "To",
+              "Port",
+              "Action"
+            ],
+            "rows": [
+              [
+                "1",
+                "any",
+                "10.0.2.10",
+                "443",
+                "allow"
+              ],
+              [
+                "2",
+                "10.0.2.10",
+                "10.0.3.20",
+                "5432",
+                "allow"
+              ],
+              [
+                "3",
+                "10.0.1.0/24",
+                "10.0.3.0/24",
+                "any",
+                "deny"
+              ],
+              [
+                "4",
+                "10.0.1.0/24",
+                "any",
+                "any",
+                "allow"
+              ],
+              [
+                "5",
+                "any",
+                "any",
+                "any",
+                "deny"
+              ],
+              [
+                "6",
+                "10.0.1.5",
+                "10.0.3.20",
+                "5432",
+                "allow"
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

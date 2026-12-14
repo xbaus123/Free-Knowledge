@@ -41,6 +41,16 @@ type Scene struct {
 	Note string `json:"note,omitempty"`
 	// Packet lists the headers to show, in order.
 	Packet []PacketField `json:"packet,omitempty"`
+	// Tables are what the device knows, such as a switch's MAC address table.
+	// Each stays on show, found by name, until a later scene replaces it.
+	Tables []SceneTable `json:"tables,omitempty"`
+}
+
+// SceneTable is a device's table at one moment.
+type SceneTable struct {
+	Name    string     `json:"name"`
+	Columns []string   `json:"columns"`
+	Rows    [][]string `json:"rows"`
 }
 
 // PacketField is one header field and its value.
@@ -53,6 +63,9 @@ const (
 	maxDiagramNodes = 16
 	maxDiagramLinks = 40
 	maxPacketFields = 12
+	maxSceneTables  = 3
+	maxTableColumns = 6
+	maxTableRows    = 16
 )
 
 // Validate reports the first problem with the map itself.
@@ -80,6 +93,24 @@ func (d *Diagram) Validate() error {
 	for _, l := range d.Links {
 		if l[0] == l[1] || !seen[l[0]] || !seen[l[1]] {
 			return fmt.Errorf("the diagram link from %q to %q doesn't join two devices", l[0], l[1])
+		}
+	}
+	return nil
+}
+
+func (t SceneTable) validate() error {
+	if strings.TrimSpace(t.Name) == "" {
+		return errors.New("has a table without a name")
+	}
+	if len(t.Columns) < 1 || len(t.Columns) > maxTableColumns {
+		return fmt.Errorf("table %q needs 1 to %d columns", t.Name, maxTableColumns)
+	}
+	if len(t.Rows) > maxTableRows {
+		return fmt.Errorf("table %q has more than %d rows", t.Name, maxTableRows)
+	}
+	for i, r := range t.Rows {
+		if len(r) != len(t.Columns) {
+			return fmt.Errorf("table %q has %d columns, but row %d has %d", t.Name, len(t.Columns), i+1, len(r))
 		}
 	}
 	return nil
@@ -122,6 +153,19 @@ func (q *QuizQuestion) Bind(d *Diagram) error {
 		if strings.TrimSpace(f.Name) == "" {
 			return errors.New("has a packet field without a name")
 		}
+	}
+	if len(q.Scene.Tables) > maxSceneTables {
+		return fmt.Errorf("changes more than %d tables", maxSceneTables)
+	}
+	names := map[string]bool{}
+	for _, t := range q.Scene.Tables {
+		if err := t.validate(); err != nil {
+			return err
+		}
+		if names[t.Name] {
+			return fmt.Errorf("has two tables named %q", t.Name)
+		}
+		names[t.Name] = true
 	}
 	if q.Scene.At != "" {
 		for _, n := range d.Nodes {

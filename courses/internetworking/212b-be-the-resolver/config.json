@@ -1,0 +1,453 @@
+{
+  "type": "quiz",
+  "title": "Be the Device: DNS Resolver",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "diagram": {
+    "nodes": [
+      {
+        "id": "laptop",
+        "label": "Laptop",
+        "kind": "laptop",
+        "x": 0,
+        "y": 0
+      },
+      {
+        "id": "phone",
+        "label": "Phone",
+        "kind": "phone",
+        "x": 0,
+        "y": 100
+      },
+      {
+        "id": "you",
+        "label": "You",
+        "kind": "server",
+        "x": 38,
+        "y": 50,
+        "detail": "resolver"
+      },
+      {
+        "id": "root",
+        "label": "Root server",
+        "kind": "server",
+        "x": 70,
+        "y": 0
+      },
+      {
+        "id": "com",
+        "label": "TLD server",
+        "kind": "server",
+        "x": 100,
+        "y": 50,
+        "detail": ".com"
+      },
+      {
+        "id": "ns",
+        "label": "Name server",
+        "kind": "server",
+        "x": 70,
+        "y": 100,
+        "detail": "example.com"
+      }
+    ],
+    "links": [
+      [
+        "laptop",
+        "you"
+      ],
+      [
+        "phone",
+        "you"
+      ],
+      [
+        "you",
+        "root"
+      ],
+      [
+        "you",
+        "com"
+      ],
+      [
+        "you",
+        "ns"
+      ]
+    ]
+  },
+  "questions": [
+    {
+      "type": "click",
+      "prompt": "Click the server you ask first.",
+      "on_diagram": true,
+      "scene": {
+        "at": "you",
+        "new_packet": true,
+        "note": "You've just started up, and your cache is empty. The laptop asks for www.example.com.",
+        "packet": [
+          {
+            "name": "Time",
+            "value": "10:00:00"
+          },
+          {
+            "name": "Question",
+            "value": "www.example.com  A"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Your cache",
+            "columns": [
+              "Name",
+              "Type",
+              "Value",
+              "Good until"
+            ],
+            "rows": []
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Click the server you ask next.",
+      "on_diagram": true,
+      "scene": {
+        "at": "you",
+        "note": "The root server replies. You save what you learned.",
+        "packet": [
+          {
+            "name": "Time",
+            "value": "10:00:00"
+          },
+          {
+            "name": "Reply from",
+            "value": "Root server"
+          },
+          {
+            "name": "It says",
+            "value": "ask .com"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Your cache",
+            "columns": [
+              "Name",
+              "Type",
+              "Value",
+              "Good until"
+            ],
+            "rows": [
+              [
+                "com",
+                "NS",
+                "TLD server",
+                "tomorrow"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Click the server you ask next.",
+      "on_diagram": true,
+      "scene": {
+        "at": "you",
+        "note": "The .com server replies.",
+        "packet": [
+          {
+            "name": "Time",
+            "value": "10:00:00"
+          },
+          {
+            "name": "Reply from",
+            "value": "TLD server"
+          },
+          {
+            "name": "It says",
+            "value": "ask example.com"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Your cache",
+            "columns": [
+              "Name",
+              "Type",
+              "Value",
+              "Good until"
+            ],
+            "rows": [
+              [
+                "com",
+                "NS",
+                "TLD server",
+                "tomorrow"
+              ],
+              [
+                "example.com",
+                "NS",
+                "Name server",
+                "tomorrow"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "What do you do with this reply?",
+      "options": [
+        "Send it to the laptop, and you're finished",
+        "Start again, looking for web.example.com",
+        "Report an error, because you asked for an address",
+        "Ask the root server if it's true"
+      ],
+      "scene": {
+        "at": "you",
+        "note": "The name server replies, but not with an address.",
+        "packet": [
+          {
+            "name": "Time",
+            "value": "10:00:00"
+          },
+          {
+            "name": "Reply from",
+            "value": "Name server"
+          },
+          {
+            "name": "It says",
+            "value": "a CNAME record"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Your cache",
+            "columns": [
+              "Name",
+              "Type",
+              "Value",
+              "Good until"
+            ],
+            "rows": [
+              [
+                "com",
+                "NS",
+                "TLD server",
+                "tomorrow"
+              ],
+              [
+                "example.com",
+                "NS",
+                "Name server",
+                "tomorrow"
+              ],
+              [
+                "www.example.com",
+                "CNAME",
+                "web.example.com",
+                "11:00:00"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "You're looking for web.example.com now. Click the server you ask next.",
+      "on_diagram": true
+    },
+    {
+      "type": "click",
+      "prompt": "Click the device that gets your answer.",
+      "on_diagram": true,
+      "scene": {
+        "at": "you",
+        "note": "You have an address at last.",
+        "packet": [
+          {
+            "name": "Time",
+            "value": "10:00:00"
+          },
+          {
+            "name": "Reply from",
+            "value": "Name server"
+          },
+          {
+            "name": "It says",
+            "value": "203.0.113.10"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Your cache",
+            "columns": [
+              "Name",
+              "Type",
+              "Value",
+              "Good until"
+            ],
+            "rows": [
+              [
+                "com",
+                "NS",
+                "TLD server",
+                "tomorrow"
+              ],
+              [
+                "example.com",
+                "NS",
+                "Name server",
+                "tomorrow"
+              ],
+              [
+                "www.example.com",
+                "CNAME",
+                "web.example.com",
+                "11:00:00"
+              ],
+              [
+                "web.example.com",
+                "A",
+                "203.0.113.10",
+                "10:05:00"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "type": "written",
+      "prompt": "How many servers do you need to ask? (a number)",
+      "scene": {
+        "at": "you",
+        "new_packet": true,
+        "note": "A minute later, the phone asks for the same name.",
+        "packet": [
+          {
+            "name": "Time",
+            "value": "10:01:00"
+          },
+          {
+            "name": "Question",
+            "value": "www.example.com  A"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Click the server you ask next.",
+      "on_diagram": true,
+      "scene": {
+        "at": "you",
+        "new_packet": true,
+        "note": "The phone asks for another name, and it looks like a typing mistake.",
+        "packet": [
+          {
+            "name": "Time",
+            "value": "10:02:00"
+          },
+          {
+            "name": "Question",
+            "value": "wwww.example.com  A"
+          }
+        ]
+      }
+    },
+    {
+      "prompt": "What do you do?",
+      "options": [
+        "Try the root server, in case it knows better",
+        "Tell the phone there's no such name, and remember that",
+        "Tell the phone there's no such name, but don't save it",
+        "Send the address of www.example.com, since that's what they meant"
+      ],
+      "scene": {
+        "at": "you",
+        "note": "The name server replies.",
+        "packet": [
+          {
+            "name": "Time",
+            "value": "10:02:00"
+          },
+          {
+            "name": "Reply from",
+            "value": "Name server"
+          },
+          {
+            "name": "It says",
+            "value": "no such name"
+          }
+        ]
+      }
+    },
+    {
+      "type": "click",
+      "prompt": "Check the times in your cache. Click the server you ask next.",
+      "on_diagram": true,
+      "scene": {
+        "at": "you",
+        "new_packet": true,
+        "note": "The laptop asks for www.example.com again.",
+        "packet": [
+          {
+            "name": "Time",
+            "value": "10:11:00"
+          },
+          {
+            "name": "Question",
+            "value": "www.example.com  A"
+          }
+        ],
+        "tables": [
+          {
+            "name": "Your cache",
+            "columns": [
+              "Name",
+              "Type",
+              "Value",
+              "Good until"
+            ],
+            "rows": [
+              [
+                "com",
+                "NS",
+                "TLD server",
+                "tomorrow"
+              ],
+              [
+                "example.com",
+                "NS",
+                "Name server",
+                "tomorrow"
+              ],
+              [
+                "www.example.com",
+                "CNAME",
+                "web.example.com",
+                "11:00:00"
+              ],
+              [
+                "web.example.com",
+                "A",
+                "203.0.113.10",
+                "10:05:00"
+              ],
+              [
+                "wwww.example.com",
+                "(none)",
+                "no such name",
+                "10:07:00"
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "10.2.0.0/24 is connected to you, so there's no other router involved. You deliver it to the server yourself."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "The server's IP address isn't in your ARP table. You ask \"who has 10.2.0.20?\" only on the network where it lives."
+    },
+    {
+      "accepted_answers": [
+        "63"
+      ],
+      "explanation": "Every router takes away 1."
+    },
+    {
+      "correct_parts": [
+        4
+      ],
+      "explanation": "Only the default route matches. Its next hop is your ISP's router."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "The frame is for the next hop, and the packet is for the final destination. The next hop's IP address, 203.0.113.1, is never written in the packet. You only use it to find the right MAC address."
+    },
+    {
+      "correct_index": 3,
+      "explanation": "Taking away 1 leaves 0, so the packet stops here. The message tells the sender why."
+    },
+    {
+      "correct_parts": [
+        0
+      ],
+      "explanation": "Errors go back to the packet's source address. The laptop is probably running traceroute, which sends packets like this on purpose to find out who the routers are."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "10.3.7.7 is in 10.3.0.0/16. The default route matches too, but /16 is longer than /0."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "The network is there, but the host isn't. Trying the default route wouldn't help, because the route you have is the right one."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "10.1.0.5 is on your own network, so it can't arrive from outside. Someone faked the source address, hoping the server would trust it. Checking for this is called ingress filtering, and a router only does it if someone sets it up."
+    }
+  ]
+}
