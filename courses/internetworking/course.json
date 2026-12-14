@@ -1,9 +1,10 @@
 {
   "title": "Internetworking",
-  "description": "How the Internet actually works, layer by layer. Starts with where the Internet came from and the OSI and TCP/IP models, then works up the stack: topologies and transmission media, Ethernet frames and switching, IP addressing and subnetting, ARP and ICMP, TCP and UDP, routing, DNS and mail, the upper layers, resilience, and wireless and IoT. Readings explain each layer, Python exercises have you build the pieces (frames, checksums, subnet calculators, routing tables), short quizzes (multiple choice, true or false, and typed answers) follow every reading, with drills and a review to close each chapter. The course ends by following one click through the whole stack, then a final review that covers every chapter. The exercises assume basic Python: variables, functions, and string slicing.",
+  "description": "How the Internet actually works, layer by layer. Starts with where the Internet came from and the OSI and TCP/IP models, then works up the stack: topologies and transmission media, Ethernet frames and switching, IP addressing and subnetting, ARP and ICMP, TCP and UDP, routing, DNS and mail, the upper layers, resilience, and wireless and IoT. Readings explain each layer, Python exercises have you build the pieces (frames, checksums, subnet calculators, routing tables), short quizzes (multiple choice, true or false, and typed answers) follow every reading, with drills and a review to close each chapter. The course ends by following one click through the whole stack, then a final review that covers every chapter. Along the way you follow packets across a network map, make every decision as a switch, router, DNS resolver and firewall, and solve problems from packet captures. Optional labs have you repair real broken networks on your own computer, and need Docker. The exercises assume basic Python: variables, functions, and string slicing.",
   "author": "FreeKnowledge contributors",
   "version": "0.1.0",
   "bookmarks": true,
+  "precache_images": ["busybox:1.36"],
   "lessons": [
     "01-why-we-network",
     "02-check-packet-switching",
@@ -174,6 +175,8 @@
     "149-vlsm-planner-python",
     "150-planning-subnets",
     "151-check-planning-subnets",
+    "151b-before-the-labs",
+    "151c-lab-wrong-network",
     "152-chapter-review",
     "152b-vlsm-planner-challenge",
     "153-inside-a-router",
@@ -215,6 +218,7 @@
     "187-check-sdn-security",
     "188-netstat-and-traceroute",
     "189-check-netstat-traceroute",
+    "189b-lab-connection-refused",
     "190-asn-lookup-and-whois",
     "191-check-asn-whois",
     "192-routing-python",
@@ -250,6 +254,7 @@
     "220-check-nslookup-dig",
     "221-dig-output-drill",
     "221b-capture-dns",
+    "221c-lab-old-address",
     "222-dns-reconnaissance",
     "223-check-dns-recon",
     "224-dns-attacks-and-dnssec",
@@ -405,6 +410,7 @@
     "374-check-getting-online",
     "375-one-click-across-the-internet",
     "376-check-across-the-internet",
+    "376b-lab-nothing-works",
     "377-final-review",
     "378-course-complete"
   ]

@@ -201,6 +201,8 @@ type LabContainer struct {
 	Command  []string          `json:"command,omitempty"`
 	Env      map[string]string `json:"env,omitempty"`
 	Networks []string          `json:"networks,omitempty"`
+	// Aliases are extra names other containers on those networks can use.
+	Aliases []string `json:"aliases,omitempty"`
 	// Ports maps container ports ("80/tcp") to host ports, bound to 127.0.0.1.
 	Ports   map[string]int    `json:"ports,omitempty"`
 	Volumes map[string]string `json:"volumes,omitempty"` // named volume → path
@@ -217,6 +219,11 @@ const (
 	AssertNetwork = "network_attached"
 	AssertPort    = "port_published"
 	AssertVolume  = "volume_mounted"
+	// AssertDetached: the container must not be on Network.
+	AssertDetached = "network_detached"
+	// AssertCommand: Command, run inside the container, exits 0 (and prints
+	// StdoutContains). It should only look, not change anything.
+	AssertCommand = "command_succeeds"
 )
 
 type LabAssert struct {
@@ -228,9 +235,14 @@ type LabAssert struct {
 	HostPort  int    `json:"host_port,omitempty"` // 0: any
 	Volume    string `json:"volume,omitempty"`
 	Target    string `json:"target,omitempty"`
+
+	Command        []string `json:"command,omitempty"`
+	StdoutContains string   `json:"stdout_contains,omitempty"`
 }
 
 var (
+	// hostAlias is one label of a host name.
+	hostAlias = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	labName   = regexp.MustCompile(`^fk-[a-z0-9][a-z0-9_.-]{0,62}$`)
 	portSpec  = regexp.MustCompile(`^[0-9]{1,5}(/(tcp|udp|sctp))?$`)
 	instrName = regexp.MustCompile(`^[A-Za-z]+$`)
@@ -390,6 +402,14 @@ func (d DaemonVerify) Validate() error {
 		if c.Image == "" {
 			bad("lab container %q needs an image", c.Name)
 		}
+		for _, a := range c.Aliases {
+			if !hostAlias.MatchString(a) {
+				bad("lab container %q: alias %q isn't a host name", c.Name, a)
+			}
+		}
+		if len(c.Aliases) > 0 && len(c.Networks) == 0 {
+			bad("lab container %q needs a network to have aliases on", c.Name)
+		}
 		for p, host := range c.Ports {
 			if !portSpec.MatchString(p) || host < 1024 || host > 65535 {
 				bad("lab container %q: port %q → %d must map to a host port from 1024 to 65535", c.Name, p, host)
@@ -409,8 +429,12 @@ func (d DaemonVerify) Validate() error {
 		name("container", a.Container)
 		switch a.Type {
 		case AssertRunning, AssertHealthy:
-		case AssertNetwork:
+		case AssertNetwork, AssertDetached:
 			name("network", a.Network)
+		case AssertCommand:
+			if len(a.Command) == 0 {
+				bad("assertion %d needs a command", i+1)
+			}
 		case AssertPort:
 			if !portSpec.MatchString(a.Port) {
 				bad("assertion %d: port %q isn't like 80/tcp", i+1, a.Port)
@@ -431,7 +455,7 @@ func (d DaemonVerify) Validate() error {
 
 // solutionSubcommands are the docker commands a lab solution may run.
 var solutionSubcommands = map[string]bool{
-	"start": true, "stop": true, "restart": true, "rm": true, "kill": true, "rename": true, "run": true,
+	"start": true, "stop": true, "restart": true, "rm": true, "kill": true, "rename": true, "run": true, "exec": true,
 	"network connect": true, "network disconnect": true, "network create": true, "volume create": true,
 }
 
@@ -471,6 +495,12 @@ func CheckSolutionCommand(argv []string) error {
 				positional = append(positional, rest[i+1:]...) // image and its command
 				break
 			}
+			if sub == "exec" { // only the container is a resource; the rest runs inside it
+				if i+1 == len(rest) {
+					return errors.New("docker exec needs a command")
+				}
+				break
+			}
 			continue
 		}
 		flag, val, hasVal := strings.Cut(a, "=")
@@ -480,7 +510,7 @@ func CheckSolutionCommand(argv []string) error {
 			}
 		}
 		takesValue := valueFlags[flag]
-		if sub == "run" && (flag == "-d" || flag == "-t") {
+		if (sub == "run" || sub == "exec") && (flag == "-d" || flag == "-t") {
 			takesValue = false // --detach and --tty, not --driver and --time
 		}
 		if !hasVal && takesValue && i+1 < len(rest) {

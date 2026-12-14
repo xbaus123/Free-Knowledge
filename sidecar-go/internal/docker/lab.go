@@ -93,12 +93,17 @@ func (e *Engine) createLabContainer(ctx context.Context, c LabContainer, labels 
 	if len(c.Networks) > 0 {
 		host.NetworkMode = container.NetworkMode(c.Networks[0])
 	}
-	res, err := e.Client.ContainerCreate(ctx, client.ContainerCreateOptions{Config: cfg, HostConfig: host, Name: c.Name})
+	endpoint := func() *network.EndpointSettings { return &network.EndpointSettings{Aliases: c.Aliases} }
+	var nets *network.NetworkingConfig
+	if len(c.Networks) > 0 {
+		nets = &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{c.Networks[0]: endpoint()}}
+	}
+	res, err := e.Client.ContainerCreate(ctx, client.ContainerCreateOptions{Config: cfg, HostConfig: host, NetworkingConfig: nets, Name: c.Name})
 	if err != nil {
 		return err
 	}
 	for _, n := range c.Networks[min(1, len(c.Networks)):] {
-		if _, err := e.Client.NetworkConnect(ctx, n, client.NetworkConnectOptions{Container: res.ID}); err != nil {
+		if _, err := e.Client.NetworkConnect(ctx, n, client.NetworkConnectOptions{Container: res.ID, EndpointConfig: endpoint()}); err != nil {
 			return fmt.Errorf("connect to %s: %w", n, err)
 		}
 	}
@@ -171,19 +176,26 @@ func (e *Engine) CleanLab(ctx context.Context, lab string, d *DaemonVerify) erro
 }
 
 // VerifyLab checks the lab's assertions against the live daemon. It never
-// changes anything.
+// changes anything itself (a command_succeeds check runs the author's command).
+// Once one of those fails, the checks after it are skipped: their messages say
+// exactly what's wrong, and finding that out is the exercise.
 func (e *Engine) VerifyLab(ctx context.Context, d *DaemonVerify) []Check {
 	var checks []Check
+	symptom := ""
 	for _, a := range d.Assertions {
 		start := time.Now()
-		c := e.verify(ctx, a)
+		c := e.verify(ctx, a, symptom)
 		c.DurationMs = time.Since(start).Milliseconds()
+		if a.Type == AssertCommand && c.Status == StatusFail && symptom == "" {
+			symptom = c.Name
+		}
 		checks = append(checks, c)
 	}
 	return checks
 }
 
-func (e *Engine) verify(ctx context.Context, a LabAssert) Check {
+// verify checks one assertion, or skips it if symptom names a failed check.
+func (e *Engine) verify(ctx context.Context, a LabAssert, symptom string) Check {
 	const g = "lab"
 	var name string
 	switch a.Type {
@@ -193,6 +205,10 @@ func (e *Engine) verify(ctx context.Context, a LabAssert) Check {
 		name = a.Container + " is healthy"
 	case AssertNetwork:
 		name = a.Container + " is attached to " + a.Network
+	case AssertDetached:
+		name = a.Container + " is off " + a.Network
+	case AssertCommand:
+		name = fmt.Sprintf("`%s` works in %s", strings.Join(a.Command, " "), a.Container)
 	case AssertPort:
 		name = fmt.Sprintf("%s publishes %s", a.Container, a.Port)
 		if a.HostPort > 0 {
@@ -205,6 +221,9 @@ func (e *Engine) verify(ctx context.Context, a LabAssert) Check {
 		}
 	}
 	name = checkName(a.Name, name)
+	if symptom != "" {
+		return Check{Group: g, Name: name, Status: StatusSkip, Message: fmt.Sprintf("checked once %q passes", symptom)}
+	}
 	insp, err := e.Client.ContainerInspect(ctx, a.Container, client.ContainerInspectOptions{})
 	if isNotFound(err) {
 		return fail(g, name, "there's no container named %s (docker ps -a lists them)", a.Container)
@@ -252,6 +271,18 @@ func (e *Engine) verify(ctx context.Context, a LabAssert) Check {
 			nets = sortedKeys(ct.NetworkSettings.Networks)
 		}
 		return fail(g, name, "%s is on %s, not %s", a.Container, orNone(nets), a.Network)
+	case AssertDetached:
+		if ct.NetworkSettings != nil {
+			if _, ok := ct.NetworkSettings.Networks[a.Network]; ok {
+				return fail(g, name, "%s is still on %s", a.Container, a.Network)
+			}
+		}
+		return pass(g, name)
+	case AssertCommand:
+		if !ct.State.Running {
+			return fail(g, name, "%s isn't running", a.Container)
+		}
+		return e.verifyCommand(ctx, a, name)
 	case AssertPort:
 		want := a.Port
 		if !strings.Contains(want, "/") {
@@ -284,6 +315,43 @@ func (e *Engine) verify(ctx context.Context, a LabAssert) Check {
 		return fail(g, name, "%s mounts %s", a.Container, orNone(mounts))
 	}
 	return Check{Group: g, Name: name, Status: StatusError, Message: "unknown assertion " + a.Type}
+}
+
+// Limits for a command_succeeds check.
+const (
+	commandTimeout = 20 * time.Second
+	// commandRetry: how long a failing command is tried again for, since a
+	// container the learner just restarted may still be starting up.
+	commandRetry = 3 * time.Second
+)
+
+// verifyCommand runs an assertion's command inside its container.
+func (e *Engine) verifyCommand(ctx context.Context, a LabAssert, name string) Check {
+	const g = "lab"
+	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
+	defer cancel()
+	for start := time.Now(); ; {
+		code, out, errOut, err := e.execIn(ctx, a.Container, a.Command)
+		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			return fail(g, name, "`%s` didn't finish in %d seconds", strings.Join(a.Command, " "), int(commandTimeout.Seconds()))
+		case err != nil:
+			return Check{Group: g, Name: name, Status: StatusError, Message: err.Error()}
+		case code == 0 && strings.Contains(out, a.StdoutContains):
+			return pass(g, name)
+		}
+		if time.Since(start) < commandRetry {
+			select {
+			case <-ctx.Done():
+			case <-time.After(500 * time.Millisecond):
+			}
+			continue
+		}
+		if code != 0 {
+			return fail(g, name, "`%s` failed in %s%s", strings.Join(a.Command, " "), a.Container, outputNote(out, errOut))
+		}
+		return fail(g, name, "`%s` worked in %s, but the output doesn't contain %q%s", strings.Join(a.Command, " "), a.Container, a.StdoutContains, outputNote(out, errOut))
+	}
 }
 
 // RunSolution runs the author's fix (Studio lesson check only). Each command

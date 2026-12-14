@@ -87,6 +87,8 @@ func TestCheckSolutionCommand(t *testing.T) {
 		{"docker", "rm", "-f", "fk-api"},
 		{"docker", "run", "-d", "--name", "fk-api", "-p", "127.0.0.1:18080:80", "-v", "fk-data:/data", "--network", "fk-back", "nginx:1.27", "nginx", "-g", "daemon off;"},
 		{"docker", "volume", "create", "fk-data"},
+		{"docker", "exec", "fk-api", "sh", "-c", "echo 0.0.0.0:80 > /etc/listen"},
+		{"docker", "exec", "-d", "-e", "A=b", "fk-api", "httpd"},
 	}
 	for _, argv := range allowed {
 		if err := CheckSolutionCommand(argv); err != nil {
@@ -96,7 +98,10 @@ func TestCheckSolutionCommand(t *testing.T) {
 	denied := [][]string{
 		{"rm", "-rf", "/"},
 		{"docker"},
-		{"docker", "exec", "fk-api", "sh"},
+		{"docker", "exec", "fk-api"},
+		{"docker", "exec", "my-database", "sh"},
+		{"docker", "exec", "-d", "my-database", "fk-api"},
+		{"docker", "exec", "--privileged", "fk-api", "sh"},
 		{"docker", "rm", "-f", "my-database"},
 		{"docker", "network", "connect", "bridge", "fk-api"},
 		{"docker", "system", "prune", "-af"},

@@ -1,0 +1,107 @@
+{
+  "title": "Lab: Plugged Into the Wrong Network",
+  "type": "docker",
+  "optional": true,
+  "docker": {
+    "mode": "daemon_verify",
+    "daemon_verify": {
+      "setup": {
+        "networks": [
+          {
+            "name": "fk-wrongnet-staff"
+          },
+          {
+            "name": "fk-wrongnet-guest"
+          }
+        ],
+        "containers": [
+          {
+            "name": "fk-wrongnet-server",
+            "image": "busybox:1.36",
+            "networks": [
+              "fk-wrongnet-staff"
+            ],
+            "aliases": [
+              "intranet"
+            ],
+            "env": {
+              "PS1": "server$ "
+            },
+            "command": [
+              "sh",
+              "-c",
+              "mkdir -p /www; echo \"Welcome to the intranet\" > /www/index.html; [ -f /etc/site.conf ] || echo \"0.0.0.0:80\" > /etc/site.conf; trap \"exit 0\" TERM; httpd -f -p \"$(cat /etc/site.conf)\" -h /www & wait"
+            ]
+          },
+          {
+            "name": "fk-wrongnet-laptop",
+            "image": "busybox:1.36",
+            "command": [
+              "sh",
+              "-c",
+              "trap \"exit 0\" TERM; sleep 2147483647 & wait"
+            ],
+            "env": {
+              "PS1": "laptop$ "
+            },
+            "networks": [
+              "fk-wrongnet-guest"
+            ]
+          },
+          {
+            "name": "fk-wrongnet-coworker",
+            "image": "busybox:1.36",
+            "command": [
+              "sh",
+              "-c",
+              "trap \"exit 0\" TERM; sleep 2147483647 & wait"
+            ],
+            "env": {
+              "PS1": "coworker$ "
+            },
+            "networks": [
+              "fk-wrongnet-staff"
+            ]
+          }
+        ]
+      },
+      "assertions": [
+        {
+          "type": "command_succeeds",
+          "name": "The laptop can open http://intranet",
+          "container": "fk-wrongnet-laptop",
+          "command": [
+            "wget",
+            "-T",
+            "4",
+            "-qO-",
+            "http://intranet"
+          ],
+          "stdout_contains": "Welcome to the intranet"
+        },
+        {
+          "type": "network_detached",
+          "name": "The laptop is off the guest network",
+          "container": "fk-wrongnet-laptop",
+          "network": "fk-wrongnet-guest"
+        }
+      ],
+      "solution": [
+        [
+          "docker",
+          "network",
+          "connect",
+          "fk-wrongnet-staff",
+          "fk-wrongnet-laptop"
+        ],
+        [
+          "docker",
+          "network",
+          "disconnect",
+          "fk-wrongnet-guest",
+          "fk-wrongnet-laptop"
+        ]
+      ]
+    }
+  }
+}

@@ -489,3 +489,60 @@ func TestIntegrationScriptsRun(t *testing.T) {
 		t.Errorf("the script's output isn't in the build log:\n%s", tail(res.Stdout+res.Stderr, 800))
 	}
 }
+
+// Labs whose faults are inside a container, checked by running a command in
+// another one.
+func TestIntegrationLabCommands(t *testing.T) {
+	e := dockerEngine(t)
+	ctx := t.Context()
+	lab := "itest/commands"
+	get := []string{"wget", "-T", "2", "-qO-", "http://intranet"}
+	d := &DaemonVerify{
+		Setup: LabSetup{
+			Networks: []LabNetwork{{Name: "fk-itestcmd-a"}, {Name: "fk-itestcmd-b"}},
+			Containers: []LabContainer{
+				{Name: "fk-itestcmd-web", Image: "busybox:1.36", Networks: []string{"fk-itestcmd-a", "fk-itestcmd-b"}, Aliases: []string{"intranet"},
+					Command: []string{"sh", "-c", "mkdir /www; echo hello > /www/index.html; exec httpd -f -p 80 -h /www"}},
+				{Name: "fk-itestcmd-pc", Image: "busybox:1.36", Networks: []string{"fk-itestcmd-b"},
+					Command: []string{"sh", "-c", "echo 192.0.2.1 intranet >> /etc/hosts; exec sleep 600"}},
+			},
+		},
+		Assertions: []LabAssert{
+			{Type: AssertCommand, Container: "fk-itestcmd-pc", Command: get, StdoutContains: "hello"},
+			{Type: AssertDetached, Container: "fk-itestcmd-pc", Network: "fk-itestcmd-a"},
+			{Type: AssertDetached, Container: "fk-itestcmd-pc", Network: "fk-itestcmd-b"},
+			{Type: AssertCommand, Container: "fk-itestcmd-web", Command: get, StdoutContains: "goodbye"},
+		},
+		// /etc/hosts is a mount, so it's rewritten in place.
+		Solution: [][]string{{"docker", "exec", "fk-itestcmd-pc", "sh", "-c", "echo 127.0.0.1 localhost > /etc/hosts"}},
+	}
+	if err := d.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.CleanLab(context.Background(), lab, d) })
+	if err := e.ResetLab(ctx, lab, d, nil); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) []Check {
+		t.Helper()
+		cs := e.VerifyLab(ctx, d)
+		var got []string
+		for _, c := range cs {
+			got = append(got, c.Status)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("got %v, want %s: %+v", got, want, cs)
+		}
+		return cs
+	}
+	// The rest would give away what's wrong.
+	if cs := check("fail skip skip skip"); !strings.Contains(cs[0].Message, "timed out") {
+		t.Errorf("message: %q", cs[0].Message)
+	}
+	if err := e.RunSolution(ctx, d, nil); err != nil {
+		t.Fatal(err)
+	}
+	if cs := check("pass pass fail fail"); !strings.Contains(cs[3].Message, "doesn't contain") {
+		t.Errorf("message: %q", cs[3].Message)
+	}
+}
