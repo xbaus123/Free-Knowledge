@@ -1,0 +1,77 @@
+{
+  "type": "quiz",
+  "title": "Capture Detective: TCP",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "type": "click",
+      "prompt": "Case 1. Select the three packets of the handshake.",
+      "multiple": true,
+      "content": "#  Time   From              To                Flags     Data\n«1  0.000  10.0.0.5:51000    203.0.113.20:443  SYN»\n«2  0.031  203.0.113.20:443  10.0.0.5:51000    SYN, ACK»\n«3  0.031  10.0.0.5:51000    203.0.113.20:443  ACK»\n«4  0.032  10.0.0.5:51000    203.0.113.20:443  ACK       517 bytes»\n«5  0.065  203.0.113.20:443  10.0.0.5:51000    ACK       1400 bytes»"
+    },
+    {
+      "type": "click",
+      "prompt": "Case 1. Click the packet that proves a program is listening on port 443.",
+      "content": "#  Time   From              To                Flags     Data\n«1  0.000  10.0.0.5:51000    203.0.113.20:443  SYN»\n«2  0.031  203.0.113.20:443  10.0.0.5:51000    SYN, ACK»\n«3  0.031  10.0.0.5:51000    203.0.113.20:443  ACK»\n«4  0.032  10.0.0.5:51000    203.0.113.20:443  ACK       517 bytes»\n«5  0.065  203.0.113.20:443  10.0.0.5:51000    ACK       1400 bytes»"
+    },
+    {
+      "prompt": "Case 1. About how long does a trip to this server and back take?",
+      "options": [
+        "1 millisecond",
+        "31 milliseconds",
+        "65 milliseconds",
+        "517 milliseconds"
+      ]
+    },
+    {
+      "type": "click",
+      "prompt": "Case 2. Select every packet that says \"nothing is listening here\".",
+      "multiple": true,
+      "content": "#  Time   From               To                 Flags\n«1  0.000  10.0.0.5:51044     203.0.113.20:8080  SYN»\n«2  0.030  203.0.113.20:8080  10.0.0.5:51044     RST, ACK»\n«3  0.534  10.0.0.5:51045     203.0.113.20:8080  SYN»\n«4  0.565  203.0.113.20:8080  10.0.0.5:51045     RST, ACK»"
+    },
+    {
+      "prompt": "Case 2. Is the server at 203.0.113.20 switched on and reachable?",
+      "options": [
+        "No: it never answered",
+        "Only the router can tell",
+        "It's impossible to say",
+        "Yes: something had to send those RSTs"
+      ]
+    },
+    {
+      "prompt": "Case 2. What should you check first?",
+      "options": [
+        "The cable to the laptop",
+        "Whether the test site's program is running on the server, on port 8080",
+        "The laptop's DNS settings",
+        "The route to the server"
+      ]
+    },
+    {
+      "type": "click",
+      "prompt": "Case 3. Click the first packet of the connection that hangs.",
+      "content": "#  Time   From              To                Flags\n«1  0.000  10.0.0.5:51102    198.51.100.7:22   SYN»\n«2  0.210  10.0.0.5:51103    203.0.113.20:443  SYN»\n«3  0.241  203.0.113.20:443  10.0.0.5:51103    SYN, ACK»\n«4  0.241  10.0.0.5:51103    203.0.113.20:443  ACK»\n«5  1.003  10.0.0.5:51102    198.51.100.7:22   SYN»\n«6  3.010  10.0.0.5:51102    198.51.100.7:22   SYN»\n«7  7.022  10.0.0.5:51102    198.51.100.7:22   SYN»"
+    },
+    {
+      "type": "click",
+      "prompt": "Case 3. Select every packet where TCP is trying again.",
+      "multiple": true,
+      "content": "#  Time   From              To                Flags\n«1  0.000  10.0.0.5:51102    198.51.100.7:22   SYN»\n«2  0.210  10.0.0.5:51103    203.0.113.20:443  SYN»\n«3  0.241  203.0.113.20:443  10.0.0.5:51103    SYN, ACK»\n«4  0.241  10.0.0.5:51103    203.0.113.20:443  ACK»\n«5  1.003  10.0.0.5:51102    198.51.100.7:22   SYN»\n«6  3.010  10.0.0.5:51102    198.51.100.7:22   SYN»\n«7  7.022  10.0.0.5:51102    198.51.100.7:22   SYN»"
+    },
+    {
+      "prompt": "Case 3. Which explanation fits what you see?",
+      "options": [
+        "The SSH program on the server has stopped, and the server is refusing connections",
+        "The laptop has no Internet connection",
+        "A firewall is silently dropping the packets, or the server is off",
+        "The password was wrong"
+      ]
+    },
+    {
+      "type": "click",
+      "prompt": "Case 3. Click the packet that proves the laptop's own Internet connection is working.",
+      "content": "#  Time   From              To                Flags\n«1  0.000  10.0.0.5:51102    198.51.100.7:22   SYN»\n«2  0.210  10.0.0.5:51103    203.0.113.20:443  SYN»\n«3  0.241  203.0.113.20:443  10.0.0.5:51103    SYN, ACK»\n«4  0.241  10.0.0.5:51103    203.0.113.20:443  ACK»\n«5  1.003  10.0.0.5:51102    198.51.100.7:22   SYN»\n«6  3.010  10.0.0.5:51102    198.51.100.7:22   SYN»\n«7  7.022  10.0.0.5:51102    198.51.100.7:22   SYN»"
+    }
+  ]
+}

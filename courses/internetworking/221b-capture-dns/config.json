@@ -1,0 +1,75 @@
+{
+  "type": "quiz",
+  "title": "Capture Detective: DNS",
+  "immediate_feedback": true,
+  "save_progress": true,
+  "questions": [
+    {
+      "type": "click",
+      "prompt": "Case 1. Click the packet that explains why the first try failed.",
+      "content": "#  Time   From      To        ID    Message\n«1  0.000  10.0.0.5  10.0.0.1  4a1c  Query: A shop.exmaple.com»\n«2  0.038  10.0.0.1  10.0.0.5  4a1c  Response: no such name»\n«3  6.200  10.0.0.5  10.0.0.1  77e0  Query: A shop.example.com»\n«4  6.241  10.0.0.1  10.0.0.5  77e0  Response: A 203.0.113.20»"
+    },
+    {
+      "type": "click",
+      "prompt": "Case 1. Click the packet where the user's mistake shows.",
+      "content": "#  Time   From      To        ID    Message\n«1  0.000  10.0.0.5  10.0.0.1  4a1c  Query: A shop.exmaple.com»\n«2  0.038  10.0.0.1  10.0.0.5  4a1c  Response: no such name»\n«3  6.200  10.0.0.5  10.0.0.1  77e0  Query: A shop.example.com»\n«4  6.241  10.0.0.1  10.0.0.5  77e0  Response: A 203.0.113.20»"
+    },
+    {
+      "prompt": "Case 1. Was DNS broken?",
+      "options": [
+        "Yes: it gave an error",
+        "Yes, but it repaired itself after six seconds",
+        "No: it answered both questions correctly",
+        "There's no way to tell from a capture"
+      ]
+    },
+    {
+      "type": "click",
+      "prompt": "Case 2. Select every query that was never answered.",
+      "multiple": true,
+      "content": "#  Time    From      To         ID    Message\n«1  0.000   10.0.0.5  10.0.0.53  1b07  Query: A news.example.net»\n«2  5.004   10.0.0.5  9.9.9.9    1b07  Query: A news.example.net»\n«3  5.022   9.9.9.9   10.0.0.5   1b07  Response: A 198.51.100.30»\n«4  9.310   10.0.0.5  10.0.0.53  c2d9  Query: A img.example.net»\n«5  14.316  10.0.0.5  9.9.9.9    c2d9  Query: A img.example.net»\n«6  14.335  9.9.9.9   10.0.0.5   c2d9  Response: A 198.51.100.31»"
+    },
+    {
+      "type": "click",
+      "prompt": "Case 2. Click the answer to the query with ID c2d9.",
+      "content": "#  Time    From      To         ID    Message\n«1  0.000   10.0.0.5  10.0.0.53  1b07  Query: A news.example.net»\n«2  5.004   10.0.0.5  9.9.9.9    1b07  Query: A news.example.net»\n«3  5.022   9.9.9.9   10.0.0.5   1b07  Response: A 198.51.100.30»\n«4  9.310   10.0.0.5  10.0.0.53  c2d9  Query: A img.example.net»\n«5  14.316  10.0.0.5  9.9.9.9    c2d9  Query: A img.example.net»\n«6  14.335  9.9.9.9   10.0.0.5   c2d9  Response: A 198.51.100.31»"
+    },
+    {
+      "prompt": "Case 2. Where do the five seconds go?",
+      "options": [
+        "The client waits for 10.0.0.53, then gives up and asks 9.9.9.9",
+        "9.9.9.9 takes five seconds to answer",
+        "The website is slow to load",
+        "The TTL is too short"
+      ]
+    },
+    {
+      "prompt": "Case 2. What's the fix?",
+      "options": [
+        "Restart the website",
+        "Raise the TTL",
+        "Buy a faster Internet connection",
+        "Fix the server at 10.0.0.53, or take it out of the client's DNS settings"
+      ]
+    },
+    {
+      "type": "click",
+      "prompt": "Case 3. Click the first sign of trouble.",
+      "content": "#  Time   From      To            What it is\n«1  0.000  10.0.0.5  10.0.0.1      DNS query: A app.example.org»\n«2  0.021  10.0.0.1  10.0.0.5      DNS answer: A 203.0.113.99, TTL 86400»\n«3  0.022  10.0.0.5  203.0.113.99  TCP SYN to port 443»\n«4  1.025  10.0.0.5  203.0.113.99  TCP SYN to port 443»\n«5  3.031  10.0.0.5  203.0.113.99  TCP SYN to port 443»"
+    },
+    {
+      "type": "click",
+      "prompt": "Case 3. The app moved last night, and this client is still being sent to the old server. Click the packet that sent it there.",
+      "content": "#  Time   From      To            What it is\n«1  0.000  10.0.0.5  10.0.0.1      DNS query: A app.example.org»\n«2  0.021  10.0.0.1  10.0.0.5      DNS answer: A 203.0.113.99, TTL 86400»\n«3  0.022  10.0.0.5  203.0.113.99  TCP SYN to port 443»\n«4  1.025  10.0.0.5  203.0.113.99  TCP SYN to port 443»\n«5  3.031  10.0.0.5  203.0.113.99  TCP SYN to port 443»"
+    },
+    {
+      "prompt": "Case 3. What in that packet explains why the old address is still around?",
+      "options": [
+        "It came from 10.0.0.1",
+        "The TTL is 86400 seconds",
+        "It took 21 ms to arrive",
+        "It's an A record"
+      ]
+    }
+  ]
+}

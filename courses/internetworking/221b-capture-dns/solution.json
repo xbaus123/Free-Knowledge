@@ -1,0 +1,57 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "The server answered, and the answer was that the name doesn't exist."
+    },
+    {
+      "correct_parts": [
+        0
+      ],
+      "explanation": "They typed exmaple instead of example. The site was never down."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "\"No such name\" is a correct answer to a question about a name that doesn't exist."
+    },
+    {
+      "correct_parts": [
+        0,
+        3
+      ],
+      "explanation": "Both went to 10.0.0.53, and nothing ever comes back from it."
+    },
+    {
+      "correct_parts": [
+        5
+      ],
+      "explanation": "The response carries the same ID as the query, so the client can match them up."
+    },
+    {
+      "correct_index": 0,
+      "explanation": "9.9.9.9 answers in about 20 ms. The wait is for the first server, which never replies."
+    },
+    {
+      "correct_index": 3,
+      "explanation": "The client tries its servers in order, so a dead one at the top of the list slows down every new lookup."
+    },
+    {
+      "correct_parts": [
+        3
+      ],
+      "explanation": "The lookup worked, and packet 3 is a normal first SYN. Packet 4 is the same SYN again, the first sign that nothing at 203.0.113.99 is answering."
+    },
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "The resolver handed out the old address, 203.0.113.99, from its cache."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "86,400 seconds is a whole day, so resolvers may keep the old address that long. Lowering the TTL well before a move avoids this."
+    }
+  ]
+}

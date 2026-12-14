@@ -1,0 +1,61 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        0,
+        1,
+        2
+      ],
+      "explanation": "SYN, then SYN, ACK, then ACK. Data only flows after that."
+    },
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "Only a listening port answers with SYN, ACK."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "The SYN leaves at 0.000 and its answer arrives at 0.031. The handshake is a handy way to measure the round trip."
+    },
+    {
+      "correct_parts": [
+        1,
+        3
+      ],
+      "explanation": "RST refuses the connection. The client tried twice, from ports 51044 and 51045, and was refused both times."
+    },
+    {
+      "correct_index": 3,
+      "explanation": "A refusal is still an answer, and it came back in 30 ms. The network is fine."
+    },
+    {
+      "correct_index": 1,
+      "explanation": "The host answered and the port didn't. The program has probably stopped, or is listening on a different port."
+    },
+    {
+      "correct_parts": [
+        0
+      ],
+      "explanation": "The SYN to 198.51.100.7, port 22 (SSH). Packets 2 to 4 are a different connection, from port 51103, which opens normally."
+    },
+    {
+      "correct_parts": [
+        4,
+        5,
+        6
+      ],
+      "explanation": "They come 1, 2, and 4 seconds apart. TCP doubles its wait each time, so it doesn't make a struggling network worse."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "With no answer at all, not even a RST, the SYNs or their replies are being lost on the way."
+    },
+    {
+      "correct_parts": [
+        2
+      ],
+      "explanation": "A server out on the Internet answered it while the other connection was hanging. That rules out the laptop and its router in one step."
+    }
+  ]
+}

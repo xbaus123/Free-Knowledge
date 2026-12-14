@@ -1,0 +1,47 @@
+{
+  "answers": [
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "The router answers only the laptop, so this reply is unicast. The laptop can now send it frames, which is why browsing works."
+    },
+    {
+      "correct_parts": [
+        2,
+        3,
+        4
+      ],
+      "explanation": "The laptop asked for 10.0.0.50 three times, about a second apart, and nobody replied. A repeat of the same question is a good sign that an answer is missing."
+    },
+    {
+      "correct_index": 2,
+      "explanation": "The printer may be off, unplugged, or using a different IP address now. Every host on the LAN hears an ARP request, so silence means nobody has that address."
+    },
+    {
+      "correct_index": 0,
+      "explanation": "That's how a request with no reply shows up in the ARP cache."
+    },
+    {
+      "correct_parts": [
+        1
+      ],
+      "explanation": "It comes from the router's own MAC address, and it answers a question the laptop had just asked."
+    },
+    {
+      "correct_parts": [
+        2,
+        3
+      ],
+      "explanation": "Another device claims the router's IP address is at its own MAC address. This is ARP spoofing, repeated to keep the laptop's cache poisoned."
+    },
+    {
+      "correct_index": 0,
+      "explanation": "No request comes just before either one. ARP has no authentication, so most hosts believe them anyway."
+    },
+    {
+      "correct_index": 3,
+      "explanation": "The attacker is now a man in the middle. It passes the traffic on, which is why everything still works, only slower."
+    }
+  ]
+}
