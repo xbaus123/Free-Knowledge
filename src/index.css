@@ -78,12 +78,12 @@ body {
   color: #09090b;
 }
 
-/* Saved vocab words in lesson text (VocabLayer opens their definitions). */
+/* Vocab words in lesson text (VocabLayer opens their definitions). They look like
+   plain text until hovered or focused, so readings stay uncluttered. */
 .vocab-word {
   cursor: pointer;
-  border-radius: 2px;
-  text-decoration: underline dotted rgb(129 140 248 / 0.8);
-  text-underline-offset: 3px;
+  border-radius: 3px;
+  transition: background-color 120ms;
 }
 .vocab-word:hover,
 .vocab-word:focus-visible {

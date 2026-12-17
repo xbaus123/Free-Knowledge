@@ -98,7 +98,7 @@ Set `"optional": true` in a lesson's `config.json` (or tick **Optional** in Crea
 
 ### Vocab
 
-Put a `vocab.json` beside `course.json` to give a course a glossary. Its words are underlined in every lesson, and clicking one shows the definition. Learners can add their own words, or their own version of yours.
+Put a `vocab.json` beside `course.json` to give a course a glossary. Its words highlight on hover in every lesson, and clicking one shows the definition. Learners can add their own words, or their own version of yours.
 
 ```json
 [

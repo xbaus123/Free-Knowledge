@@ -182,7 +182,7 @@
   {"term": "IP", "aliases": ["Internet Protocol"], "definition": "The network layer protocol that carries packets between networks. It does its best to deliver them, but doesn't guarantee it."},
   {"term": "IPv4", "definition": "Version 4 of the Internet Protocol, with 32-bit addresses: about 4.3 billion of them."},
   {"term": "IPv6", "definition": "Version 6 of the Internet Protocol, with 128-bit addresses, written to replace IPv4 as its addresses ran out."},
-  {"term": "Forwarding", "definition": "What a router does with one packet: look up its destination and send it out of the right interface."},
+  {"term": "Forwarding", "definition": "Looking up where a packet or frame is headed and sending it out of the right port. Routers forward packets; bridges and switches forward frames."},
   {"term": "Routing", "definition": "Working out the paths packets should take, and filling in the forwarding table."},
   {"term": "Forwarding table", "aliases": ["flow table"], "definition": "The table a router or switch looks in to decide where each packet goes next."},
   {"term": "Routing table", "definition": "A router's list of known networks and the next hop to reach each one."},
