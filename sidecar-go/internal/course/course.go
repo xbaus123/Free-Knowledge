@@ -3,6 +3,7 @@
 // Layout:
 //
 //	<root>/<course-id>/course.json
+//	<root>/<course-id>/vocab.json                     (optional; see VocabFile)
 //	<root>/<course-id>/<lesson-id>/lesson.md
 //	<root>/<course-id>/<lesson-id>/config.json        (optional)
 //	<root>/<course-id>/<lesson-id>/starter.<ext>      (optional; loaded into the editor)
@@ -485,6 +486,10 @@ func loadCourse(root Root, id string) (*Course, error) {
 	c.Bookmarks, c.PrecacheImages, c.SharedAssets = cf.Bookmarks, cf.PrecacheImages, cf.SharedAssets
 	if c.Title == "" {
 		c.Title = id
+	}
+
+	if _, err := c.Vocab(); err != nil {
+		c.Problems = append(c.Problems, err.Error())
 	}
 
 	ids := cf.Lessons

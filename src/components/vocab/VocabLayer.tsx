@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { MAX_TERM, termKey, type Vocab } from "../../lib/vocab";
+import { findEntry, MAX_TERM, type Vocab } from "../../lib/vocab";
 import { VocabEntryView } from "./VocabEntryView";
 import { VocabForm } from "./VocabForm";
 
@@ -65,7 +65,7 @@ export function VocabLayer({ target, vocab, enabled }: Props) {
       if (dirty.current) return;
       const picked = selectedTerm(target.current);
       if (!picked) return;
-      open({ kind: "offer", ...picked, id: entriesRef.current.find((v) => termKey(v.term) === termKey(picked.term))?.id });
+      open({ kind: "offer", ...picked, id: findEntry(entriesRef.current, picked.term)?.id });
     };
     const onPointerUp = (e: PointerEvent) => {
       // The selection settles after pointerup.
@@ -142,7 +142,16 @@ export function VocabLayer({ target, vocab, enabled }: Props) {
       style={{ width: WIDTH, ...place(popup.rect, WIDTH) }}
     >
       {entry ? (
-        <VocabEntryView key={entry.id} entry={entry} vocab={vocab} onDirty={() => (dirty.current = true)} onEdited={() => (dirty.current = false)} />
+        <VocabEntryView
+          key={entry.term}
+          entry={entry}
+          vocab={vocab}
+          onDirty={() => (dirty.current = true)}
+          onEdited={(id) => {
+            dirty.current = false;
+            setPopup({ kind: "entry", rect: popup.rect, id });
+          }}
+        />
       ) : (
         popup.kind === "add" && (
           <VocabForm

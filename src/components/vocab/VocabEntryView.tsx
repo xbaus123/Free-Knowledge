@@ -7,49 +7,60 @@ interface Props {
   entry: VocabEntry;
   vocab: Vocab;
   onDirty?: () => void;
-  /** Editing finished or was cancelled. */
-  onEdited?: () => void;
+  /** Editing finished or was cancelled. The id differs if a course word was edited. */
+  onEdited?: (id: number) => void;
 }
 
-/** A saved word and its definition, with Edit and Delete. */
+/** A word and its definition, with Edit and (for the learner's own) Delete. */
 export function VocabEntryView({ entry, vocab, onDirty, onEdited }: Props) {
   const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
   const [error, setError] = useState<string>();
 
-  const doneEditing = () => {
+  const ownVersion = !!entry.fromCourse && entry.id > 0;
+
+  const doneEditing = (id: number) => {
     setMode("view");
-    onEdited?.();
+    onEdited?.(id);
   };
 
   if (mode === "edit") {
     return (
       <VocabForm
         initialTerm={entry.term}
+        termLocked={entry.fromCourse}
         initialDefinition={entry.definition}
         onDirty={onDirty}
-        onCancel={doneEditing}
+        onCancel={() => doneEditing(entry.id)}
         onSave={async (term, definition) => {
-          await vocab.update(entry.id, term, definition);
-          doneEditing();
+          doneEditing(await vocab.update(entry, term, definition));
         }}
       />
     );
   }
 
+  const aliases = [...(entry.aliases ?? []), ...(entry.exact ?? [])].filter((a) => a !== entry.term);
   const button = "rounded px-1.5 py-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100";
   return (
     <>
-      <p className="font-medium text-zinc-100 wrap-anywhere">{entry.term}</p>
+      <p className="font-medium text-zinc-100 wrap-anywhere">
+        {entry.term}
+        {aliases.length > 0 && <span className="font-normal text-zinc-400"> ({aliases.join(", ")})</span>}
+      </p>
       <p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap text-zinc-300 wrap-anywhere">{entry.definition}</p>
       <div className="mt-2 -ml-1.5 flex items-center gap-1 text-xs">
         {mode === "delete" ? (
           <>
-            <span className="pl-1.5 text-zinc-400">Delete this word?</span>
+            <span className="pl-1.5 text-zinc-400">{ownVersion ? "Go back to the course's definition?" : "Delete this word?"}</span>
             <button
-              onClick={() => vocab.remove(entry.id).catch((e) => setError(e instanceof Error ? e.message : String(e)))}
+              onClick={() =>
+                vocab.remove(entry.id).then(
+                  () => setMode("view"), // a course word stays in the list
+                  (e) => setError(e instanceof Error ? e.message : String(e)),
+                )
+              }
               className="rounded px-1.5 py-0.5 text-red-400 hover:bg-zinc-800"
             >
-              Delete
+              {ownVersion ? "Discard mine" : "Delete"}
             </button>
             <button onClick={() => setMode("view")} className={button}>
               Keep
@@ -60,9 +71,11 @@ export function VocabEntryView({ entry, vocab, onDirty, onEdited }: Props) {
             <button onClick={() => setMode("edit")} className={button}>
               Edit
             </button>
-            <button onClick={() => setMode("delete")} className={button}>
-              Delete
-            </button>
+            {entry.id > 0 && (
+              <button onClick={() => setMode("delete")} className={button}>
+                {ownVersion ? "Use the course's" : "Delete"}
+              </button>
+            )}
           </>
         )}
       </div>

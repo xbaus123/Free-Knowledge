@@ -40,7 +40,7 @@ A free, open-source, offline-first desktop app for learning programming, systems
 | GET | `/progress` | token | Streak, lessons completed, and per-lesson progress for every course |
 | GET | `/courses/{course}/lessons/{lesson}/progress` | token | Saved code, attempts, and completion for one lesson |
 | PUT / DELETE | `/courses/{course}/lessons/{lesson}/progress/code` | token | Autosave `{code}`, or reset to the starter |
-| GET, POST | `/courses/{course}/vocab` | token | The learner's saved words for a course, or add one: `{term, definition}` |
+| GET, POST | `/courses/{course}/vocab` | token | The course's words merged with the learner's own, or add one: `{term, definition, override?}` (`override` lets it replace the course's definition) |
 | PUT, DELETE | `/courses/{course}/vocab/{id}` | token | Change or remove a saved word |
 | POST | `/simulate` | token | `{course?, lesson?, graph: {nodes, edges}}` → `{passed, message, issues, metrics, nodes}`; with a lesson, its targets apply and progress is recorded |
 | POST, PUT, DELETE | `/studio/...` | token | Creator Studio: create and edit courses and lessons (user courses only), `check` a lesson, `export` a course to a `.dojo` path, `import` one |
@@ -59,6 +59,7 @@ A course is a folder of lesson folders. The folder names are the IDs.
 ```
 courses/my-course/
   course.json            {"title", "description", "author", "version", "language"?, "lessons"?: [ids]}
+  vocab.json             optional words learners can click (see Vocab)
   01-first-lesson/
     lesson.md            instructions (the first "# " heading is the default title)
     config.json          {"title", "language", "languages"?, "timeoutMs"}
@@ -94,6 +95,19 @@ Give each language its own tests (`solution_test.py`, `solution_test.js`). The g
 ### Optional lessons
 
 Set `"optional": true` in a lesson's `config.json` (or tick **Optional** in Creator Studio) for extra challenges. Learners see an **Optional** label and can open the lesson like any other, but it isn't numbered, and they can finish the course without it.
+
+### Vocab
+
+Put a `vocab.json` beside `course.json` to give a course a glossary. Its words are underlined in every lesson, and clicking one shows the definition. Learners can add their own words, or their own version of yours.
+
+```json
+[
+  { "term": "Frame Check Sequence", "aliases": ["FCS"], "definition": "A checksum at the end of a frame." },
+  { "term": "Autonomous system", "exact": ["AS"], "definition": "A network run by one organization." }
+]
+```
+
+Whole words match in any case, and so do simple plurals. `aliases` are other names for the same thing. Names in `exact` only match in exactly that case, for ones that are also ordinary words. See `courses/internetworking/vocab.json`.
 
 ### Lesson capabilities
 

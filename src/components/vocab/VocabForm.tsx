@@ -3,6 +3,8 @@ import { MAX_DEFINITION, MAX_TERM } from "../../lib/vocab";
 
 interface Props {
   initialTerm?: string;
+  /** Only the definition can be changed. */
+  termLocked?: boolean;
   initialDefinition?: string;
   onSave: (term: string, definition: string) => Promise<void>;
   onCancel: () => void;
@@ -10,7 +12,7 @@ interface Props {
   onDirty?: () => void;
 }
 
-export function VocabForm({ initialTerm = "", initialDefinition = "", onSave, onCancel, onDirty }: Props) {
+export function VocabForm({ initialTerm = "", termLocked, initialDefinition = "", onSave, onCancel, onDirty }: Props) {
   const [term, setTerm] = useState(initialTerm);
   const [definition, setDefinition] = useState(initialDefinition);
   const [saving, setSaving] = useState(false);
@@ -45,18 +47,22 @@ export function VocabForm({ initialTerm = "", initialDefinition = "", onSave, on
       }}
       className="space-y-2"
     >
-      <input
-        autoFocus={!initialTerm}
-        value={term}
-        maxLength={MAX_TERM}
-        onChange={(e) => {
-          setTerm(e.target.value);
-          onDirty?.();
-        }}
-        placeholder="Word or phrase"
-        aria-label="Word or phrase"
-        className={field}
-      />
+      {termLocked ? (
+        <p className="font-medium text-zinc-100 wrap-anywhere">{term}</p>
+      ) : (
+        <input
+          autoFocus={!initialTerm}
+          value={term}
+          maxLength={MAX_TERM}
+          onChange={(e) => {
+            setTerm(e.target.value);
+            onDirty?.();
+          }}
+          placeholder="Word or phrase"
+          aria-label="Word or phrase"
+          className={field}
+        />
+      )}
       <textarea
         autoFocus={!!initialTerm}
         value={definition}

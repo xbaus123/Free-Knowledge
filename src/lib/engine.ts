@@ -428,18 +428,25 @@ export const setBookmark = (courseId: string, lessonId: string, scroll: number) 
   request<void>(bookmarkPath(courseId), { method: "PUT", body: JSON.stringify({ lessonId, scroll }) });
 export const deleteBookmark = (courseId: string) => request<void>(bookmarkPath(courseId), { method: "DELETE" });
 
-/** A word the learner saved, with the meaning it has in one course. */
+/** A word and the meaning it has in one course: the course's own, or one the learner saved. */
 export interface VocabEntry {
+  /** Negative for the course's own words, which can be overridden but not changed. */
   id: number;
   term: string;
+  /** Other names for the same thing. */
+  aliases?: string[];
+  /** Names that only count in exactly this case ("AS", "GET"). */
+  exact?: string[];
   definition: string;
-  updatedAt: string;
+  /** The course has this word. With a positive id, the definition is the learner's version. */
+  fromCourse?: boolean;
 }
 
 const vocabPath = (courseId: string) => `/courses/${encodeURIComponent(courseId)}/vocab`;
 export const vocab = (courseId: string) => request<VocabEntry[]>(vocabPath(courseId));
-export const addVocab = (courseId: string, term: string, definition: string) =>
-  request<VocabEntry>(vocabPath(courseId), { method: "POST", body: JSON.stringify({ term, definition }) });
+/** `override` allows replacing the definition of one of the course's words. */
+export const addVocab = (courseId: string, term: string, definition: string, override = false) =>
+  request<VocabEntry>(vocabPath(courseId), { method: "POST", body: JSON.stringify({ term, definition, override }) });
 export const updateVocab = (courseId: string, id: number, term: string, definition: string) =>
   request<VocabEntry>(`${vocabPath(courseId)}/${id}`, { method: "PUT", body: JSON.stringify({ term, definition }) });
 export const deleteVocab = (courseId: string, id: number) => request<void>(`${vocabPath(courseId)}/${id}`, { method: "DELETE" });

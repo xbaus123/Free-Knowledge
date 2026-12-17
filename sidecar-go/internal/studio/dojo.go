@@ -26,6 +26,7 @@ import (
 //
 //	dojo.json                 {"format": 1, "id": "<course-id>", ...}
 //	course.json
+//	vocab.json                the course's word list (format 3)
 //	<lesson-id>/lesson.md, config.json, starter.*, solution_test.*, reference.*
 //	<lesson-id>/assets/…      images and videos (format 2)
 //	assets/…                  the course's shared media (format 2)
@@ -33,9 +34,11 @@ import (
 // Only those names are accepted on import. Archives with media are format 2
 // so older versions of the app refuse them with a clear message rather than
 // an "unexpected file" error; a course without media is still format 1.
+// Likewise a word list makes it format 3, with or without media.
 const (
 	DojoFormat      = 1
 	DojoFormatMedia = 2
+	DojoFormatVocab = 3
 )
 
 // Import limits, to refuse zip bombs and junk. Media files have no size
@@ -261,6 +264,12 @@ func writeDojo(w io.Writer, c *course.Course, manifest dojoManifest) error {
 	if len(media) > 0 {
 		manifest.Format = DojoFormatMedia
 	}
+	vocab, err := os.ReadFile(filepath.Join(c.Dir, course.VocabFile))
+	if err == nil {
+		manifest.Format = DojoFormatVocab
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 
 	zw := zip.NewWriter(w)
 	create := func(name string, method uint16) (io.Writer, error) {
@@ -284,6 +293,11 @@ func writeDojo(w io.Writer, c *course.Course, manifest dojoManifest) error {
 	}
 	if err := add("course.json", cf); err != nil {
 		return err
+	}
+	if vocab != nil {
+		if err := add(course.VocabFile, vocab); err != nil {
+			return err
+		}
 	}
 	for _, l := range c.Lessons {
 		entries, err := os.ReadDir(filepath.Join(c.Dir, l.ID))
@@ -424,8 +438,8 @@ func readManifest(zr *zip.Reader) (dojoManifest, error) {
 		if err := json.Unmarshal(data, &m); err != nil {
 			return m, fmt.Errorf("dojo.json: %w", err)
 		}
-		if m.Format != DojoFormat && m.Format != DojoFormatMedia {
-			return m, fmt.Errorf("unsupported .dojo format %d (this app reads formats %d and %d); update the app to open it", m.Format, DojoFormat, DojoFormatMedia)
+		if m.Format < DojoFormat || m.Format > DojoFormatVocab {
+			return m, fmt.Errorf("unsupported .dojo format %d (this app reads formats %d to %d); update the app to open it", m.Format, DojoFormat, DojoFormatVocab)
 		}
 		if !course.ValidID(m.ID) {
 			return m, fmt.Errorf("dojo.json: invalid course id %q", m.ID)
@@ -491,7 +505,7 @@ func checkEntryName(name string) error {
 	parts := strings.Split(name, "/")
 	switch len(parts) {
 	case 1:
-		if name != "course.json" && name != "dojo.json" {
+		if name != "course.json" && name != "dojo.json" && name != course.VocabFile {
 			return bad
 		}
 	case 2:

@@ -217,7 +217,7 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
                   </span>
                   <button
                     onClick={() => setVocabFor(c)}
-                    title="The words you've saved for this course"
+                    title="This course's words, and the ones you've added"
                     className="rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
                   >
                     Vocab

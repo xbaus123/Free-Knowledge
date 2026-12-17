@@ -754,7 +754,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
           )}
           <button
             onClick={() => setVocabOpen(true)}
-            title="Your words for this course. To add one, select it in the lesson."
+            title="This course's words. To add your own, select one in the lesson."
             className="rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
           >
             Vocab

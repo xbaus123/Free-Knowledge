@@ -1,4 +1,4 @@
-// The learner's saved words for a course, and finding them in lesson text.
+// A course's words (its own and the learner's), and finding them in lesson text.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as engine from "./engine";
 
@@ -15,7 +15,10 @@ export interface Vocab {
   loadError?: string;
   /** These reject with a message for the learner. */
   add: (term: string, definition: string) => Promise<void>;
-  update: (id: number, term: string, definition: string) => Promise<void>;
+  /** Editing one of the course's words saves the learner's own version, so
+   *  the entry's id can change: resolves to the new one. */
+  update: (entry: engine.VocabEntry, term: string, definition: string) => Promise<number>;
+  /** Deleting the learner's version of a course word brings the course's back. */
   remove: (id: number) => Promise<void>;
 }
 
@@ -33,14 +36,12 @@ export function useVocab(courseId: string): Vocab {
     };
   }, [courseId]);
 
-  // Apply a change to the list, unless another course's has replaced it.
-  const change = useCallback(
-    (f: (entries: engine.VocabEntry[]) => engine.VocabEntry[]) =>
-      setState((s) =>
-        s.courseId === courseId ? { courseId, entries: f(s.entries ?? []).sort((a, b) => termKey(a.term).localeCompare(termKey(b.term))) } : s,
-      ),
-    [courseId],
-  );
+  // Fetch the list again after a change, since the engine merges the
+  // learner's words with the course's.
+  const refresh = useCallback(async () => {
+    const entries = await engine.vocab(courseId);
+    setState((s) => (s.courseId === courseId ? { courseId, entries } : s)); // unless the course changed meanwhile
+  }, [courseId]);
 
   return useMemo(
     () => ({
@@ -48,21 +49,28 @@ export function useVocab(courseId: string): Vocab {
       loading: !state.entries && !state.error,
       loadError: state.error,
       add: async (term, definition) => {
-        const e = await engine.addVocab(courseId, term, definition);
-        change((all) => [...all, e]);
+        await engine.addVocab(courseId, term, definition);
+        await refresh();
       },
-      update: async (id, term, definition) => {
-        const e = await engine.updateVocab(courseId, id, term, definition);
-        change((all) => all.map((old) => (old.id === id ? e : old)));
+      update: async ({ id }, term, definition) => {
+        const e = id < 0 ? await engine.addVocab(courseId, term, definition, true) : await engine.updateVocab(courseId, id, term, definition);
+        await refresh();
+        return e.id;
       },
       remove: async (id) => {
         await engine.deleteVocab(courseId, id);
-        change((all) => all.filter((e) => e.id !== id));
+        await refresh();
       },
     }),
-    [state, courseId, change],
+    [state, courseId, refresh],
   );
 }
+
+/** The entry that a word or phrase names, if there is one. */
+export const findEntry = (entries: engine.VocabEntry[], text: string) => {
+  const key = termKey(text);
+  return entries.find((e) => [e.term, ...(e.aliases ?? []), ...(e.exact ?? [])].some((name) => termKey(name) === key));
+};
 
 // --- finding words in text ---
 
@@ -74,10 +82,19 @@ export interface VocabMatch {
   id: number;
 }
 
-/** Finds whole-word, case-insensitive uses of the entries, longest term first. */
+/** Finds whole-word uses of the entries, longest name first. Case is ignored
+ *  except for an entry's `exact` names. */
 export function vocabMatcher(entries: engine.VocabEntry[]): ((text: string) => VocabMatch[]) | undefined {
   if (!entries.length) return undefined;
-  const ids = new Map(entries.map((e) => [termKey(e.term), e.id]));
+  const ids = new Map<string, number>();
+  const exact = new Map<string, string>(); // key → the only spelling that counts
+  for (const e of entries) {
+    for (const name of [e.term, ...(e.aliases ?? [])]) ids.set(termKey(name), e.id);
+    for (const name of e.exact ?? []) {
+      ids.set(termKey(name), e.id);
+      exact.set(termKey(name), name);
+    }
+  }
   const terms = [...ids.keys()]
     .sort((a, b) => b.length - a.length)
     .map((t) => t.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&").replace(/ /g, "\\s+")); // a phrase may wrap over lines
@@ -88,8 +105,10 @@ export function vocabMatcher(entries: engine.VocabEntry[]): ((text: string) => V
     const found: VocabMatch[] = [];
     pattern.lastIndex = 0;
     for (let m = pattern.exec(text); m; m = pattern.exec(text)) {
-      const id = ids.get(termKey(m[1]));
-      if (id === undefined || (m.index > 0 && WORD.test(text[m.index - 1]))) {
+      const key = termKey(m[1]);
+      const id = ids.get(key);
+      const wrongCase = exact.has(key) && exact.get(key) !== m[1];
+      if (id === undefined || wrongCase || (m.index > 0 && WORD.test(text[m.index - 1]))) {
         pattern.lastIndex = m.index + 1; // inside a longer word: look again from the next character
         continue;
       }

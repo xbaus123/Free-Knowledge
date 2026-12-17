@@ -165,6 +165,26 @@ func TestExportWithoutMediaStaysFormat1(t *testing.T) {
 	}
 }
 
+func TestExportImportWithVocab(t *testing.T) {
+	s := newStudio(t)
+	cid := must(s.CreateCourse(CourseMeta{Title: "Words"}))
+	must(s.CreateLesson(cid, "Read", "article", ""))
+	vocab := []byte(`[{"term": "FCS", "definition": "A checksum."}]`)
+	must(0, os.WriteFile(filepath.Join(s.Root, cid, course.VocabFile), vocab, 0o644))
+	dest := filepath.Join(t.TempDir(), "words.dojo")
+	must(s.Export(context.Background(), cid, dest, "test"))
+	zr := must(zip.OpenReader(dest))
+	defer zr.Close()
+	if m := must(readManifest(&zr.Reader)); m.Format != DojoFormatVocab {
+		t.Fatalf("format %d", m.Format)
+	}
+	must(0, s.DeleteCourse(cid))
+	res := must(s.Import(dest, false))
+	if got := must(os.ReadFile(filepath.Join(s.Root, res.ID, course.VocabFile))); !bytes.Equal(got, vocab) {
+		t.Fatalf("vocab changed: %s", got)
+	}
+}
+
 func TestImportRejectsBadMedia(t *testing.T) {
 	s := newStudio(t)
 	for _, name := range []string{

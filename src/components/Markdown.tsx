@@ -19,7 +19,7 @@ interface Props {
   children: string;
   /** The lesson whose assets/ folder relative image and video paths refer to. */
   media?: MediaContext;
-  /** Words to mark in the text; VocabLayer opens them. */
+  /** The course's words, to mark in the text; VocabLayer opens them. */
   vocab?: VocabEntry[];
 }
 

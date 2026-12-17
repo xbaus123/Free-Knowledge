@@ -25,7 +25,7 @@ export function VocabModal({ courseTitle, vocab, onClose }: Props) {
 
   const needle = termKey(query);
   // Words that match come before definitions that mention the search.
-  const inTerm = entries.filter((e) => termKey(e.term).includes(needle));
+  const inTerm = entries.filter((e) => [e.term, ...(e.aliases ?? []), ...(e.exact ?? [])].some((name) => termKey(name).includes(needle)));
   const shown = [...inTerm, ...entries.filter((e) => !inTerm.includes(e) && termKey(e.definition).includes(needle))];
 
   return (
@@ -92,7 +92,7 @@ export function VocabModal({ courseTitle, vocab, onClose }: Props) {
           ) : (
             <ul className="divide-y divide-zinc-800">
               {shown.map((e) => (
-                <li key={e.id} className="p-3">
+                <li key={e.term} className="p-3">
                   <VocabEntryView entry={e} vocab={vocab} />
                 </li>
               ))}
