@@ -5,6 +5,7 @@ import { courseProgress, lessonLabel, lessonNumbers, optionalNote } from "../lib
 import { fileNameProblem, MAX_ADDED_FILES } from "../lib/files";
 import { languageForPath } from "../lib/monaco";
 import { classifyGrade, LessonTelemetry, telemetryAllowed } from "../lib/telemetry";
+import { useVocab } from "../lib/vocab";
 import { AskClaudeButton } from "./AskClaudeButton";
 import { BookmarkIcon } from "./BookmarkIcon";
 import { CodeEditor, type EditorMarker } from "./CodeEditor";
@@ -20,6 +21,8 @@ import { parseGraph, SystemCanvas } from "./design/SystemCanvas";
 import { TimelineScrubber } from "./design/TimelineScrubber";
 import { QuizPanel } from "./quiz/QuizPanel";
 import { Markdown } from "./Markdown";
+import { VocabLayer } from "./vocab/VocabLayer";
+import { VocabModal } from "./vocab/VocabModal";
 import { OutputPanel, type OutputLine, type Tab } from "./OutputPanel";
 
 interface Props {
@@ -152,6 +155,9 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
   const [openTabs, setOpenTabs] = useState<string[]>([]);
   const [activeFile, setActiveFile] = useState("");
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
+  const vocab = useVocab(courseId);
+  const [vocabOpen, setVocabOpen] = useState(false);
+  const closeVocab = useCallback(() => setVocabOpen(false), []);
   // The lesson text that ⌘/Ctrl+F searches (side pane or full-width article).
   const lessonTextRef = useRef<HTMLDivElement>(null);
   const telemetry = useRef<LessonTelemetry | null>(null);
@@ -434,7 +440,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
   // (Monaco handles them itself while focused).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.defaultPrevented && !scratchpadOpen) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.defaultPrevented && !scratchpadOpen && !vocabOpen) {
         e.preventDefault();
         if (e.shiftKey) runCode();
         else submit();
@@ -442,7 +448,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [submit, runCode, scratchpadOpen]);
+  }, [submit, runCode, scratchpadOpen, vocabOpen]);
 
   const markComplete = async () => {
     setMarking(true);
@@ -655,9 +661,12 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
   };
   const goNext = next ? () => onOpenLesson(next.id) : undefined;
 
+  // Marking vocab words splits the text, so find has to search again.
+  const findKey = `${lesson?.markdown ?? ""}\n${vocab.entries.map((e) => e.term).join("\n")}`;
+
   const lessonPane = (
     <div className="flex h-full flex-col">
-      <FindBar target={lessonTextRef} contentKey={lesson?.markdown ?? ""} enabled={!scratchpadOpen} />
+      <FindBar target={lessonTextRef} contentKey={findKey} enabled={!scratchpadOpen && !vocabOpen} />
       <div ref={lessonTextRef} className="min-h-0 flex-1 overflow-auto px-6 py-5">
         {lesson ? (
           <>
@@ -675,7 +684,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
                 </ul>
               </div>
             )}
-            <Markdown media={{ courseId, lessonId: lesson.id }}>{lesson.markdown}</Markdown>
+            <Markdown media={{ courseId, lessonId: lesson.id }} vocab={vocab.entries}>{lesson.markdown}</Markdown>
           </>
         ) : (
           <p className="text-sm text-zinc-500">Loading…</p>
@@ -743,6 +752,13 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
               <span className="mx-1 h-4 w-px bg-zinc-800" />
             </>
           )}
+          <button
+            onClick={() => setVocabOpen(true)}
+            title="Your words for this course. To add one, select it in the lesson."
+            className="rounded px-2 py-1 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+          >
+            Vocab
+          </button>
           {caps?.scratchpad && (
             <button
               onClick={() => setScratchpadOpen(true)}
@@ -766,7 +782,7 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
               }}
             />
           )}
-          {(caps?.scratchpad || caps?.telemetry) && <span className="mx-1 h-4 w-px bg-zinc-800" />}
+          <span className="mx-1 h-4 w-px bg-zinc-800" />
           <NavButton disabled={!prev} onClick={() => prev && onOpenLesson(prev.id)}>
             ‹ Prev
           </NavButton>
@@ -783,11 +799,11 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
         <div className="p-6 text-red-400">{loadError}</div>
       ) : isArticle && lesson ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          <FindBar target={lessonTextRef} contentKey={lesson.markdown} enabled={!scratchpadOpen} />
+          <FindBar target={lessonTextRef} contentKey={findKey} enabled={!scratchpadOpen && !vocabOpen} />
           <div ref={lessonTextRef} className="min-h-0 flex-1 overflow-auto">
             <article className="mx-auto max-w-3xl px-8 py-10">
               {lesson.optional && <OptionalBadge />}
-              <Markdown media={{ courseId, lessonId: lesson.id }}>{lesson.markdown}</Markdown>
+              <Markdown media={{ courseId, lessonId: lesson.id }} vocab={vocab.entries}>{lesson.markdown}</Markdown>
               <div className="mt-10 flex items-center justify-between gap-4 border-t border-zinc-800 pt-6">
                 {completed ? (
                   <span className="text-sm text-emerald-400">✓ Completed</span>
@@ -1134,6 +1150,8 @@ export function Workspace({ courseId, lessonId, onOpenLesson, onHome, backLabel 
           </Panel>
         </Group>
       )}
+      <VocabLayer key={`${courseId}/${lessonId}`} target={lessonTextRef} vocab={vocab} enabled={!scratchpadOpen && !vocabOpen} />
+      {vocabOpen && <VocabModal courseTitle={course?.title} vocab={vocab} onClose={closeVocab} />}
       {caps?.scratchpad && (
         <ScratchpadModal
           open={scratchpadOpen}

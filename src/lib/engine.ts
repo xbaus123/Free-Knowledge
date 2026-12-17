@@ -428,6 +428,22 @@ export const setBookmark = (courseId: string, lessonId: string, scroll: number) 
   request<void>(bookmarkPath(courseId), { method: "PUT", body: JSON.stringify({ lessonId, scroll }) });
 export const deleteBookmark = (courseId: string) => request<void>(bookmarkPath(courseId), { method: "DELETE" });
 
+/** A word the learner saved, with the meaning it has in one course. */
+export interface VocabEntry {
+  id: number;
+  term: string;
+  definition: string;
+  updatedAt: string;
+}
+
+const vocabPath = (courseId: string) => `/courses/${encodeURIComponent(courseId)}/vocab`;
+export const vocab = (courseId: string) => request<VocabEntry[]>(vocabPath(courseId));
+export const addVocab = (courseId: string, term: string, definition: string) =>
+  request<VocabEntry>(vocabPath(courseId), { method: "POST", body: JSON.stringify({ term, definition }) });
+export const updateVocab = (courseId: string, id: number, term: string, definition: string) =>
+  request<VocabEntry>(`${vocabPath(courseId)}/${id}`, { method: "PUT", body: JSON.stringify({ term, definition }) });
+export const deleteVocab = (courseId: string, id: number) => request<void>(`${vocabPath(courseId)}/${id}`, { method: "DELETE" });
+
 export type Outcome = "pass" | "syntax_error" | "compile_error" | "failed_assertion" | "runtime_error" | "timeout";
 
 /** One lesson visit's learning metrics; re-sending replaces the previous totals. */

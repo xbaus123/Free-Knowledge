@@ -77,3 +77,16 @@ body {
   background-color: rgb(250 204 21 / 0.85);
   color: #09090b;
 }
+
+/* Saved vocab words in lesson text (VocabLayer opens their definitions). */
+.vocab-word {
+  cursor: pointer;
+  border-radius: 2px;
+  text-decoration: underline dotted rgb(129 140 248 / 0.8);
+  text-underline-offset: 3px;
+}
+.vocab-word:hover,
+.vocab-word:focus-visible {
+  background-color: rgb(99 102 241 / 0.25);
+  outline: none;
+}

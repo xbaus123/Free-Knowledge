@@ -40,6 +40,8 @@ A free, open-source, offline-first desktop app for learning programming, systems
 | GET | `/progress` | token | Streak, lessons completed, and per-lesson progress for every course |
 | GET | `/courses/{course}/lessons/{lesson}/progress` | token | Saved code, attempts, and completion for one lesson |
 | PUT / DELETE | `/courses/{course}/lessons/{lesson}/progress/code` | token | Autosave `{code}`, or reset to the starter |
+| GET, POST | `/courses/{course}/vocab` | token | The learner's saved words for a course, or add one: `{term, definition}` |
+| PUT, DELETE | `/courses/{course}/vocab/{id}` | token | Change or remove a saved word |
 | POST | `/simulate` | token | `{course?, lesson?, graph: {nodes, edges}}` → `{passed, message, issues, metrics, nodes}`; with a lesson, its targets apply and progress is recorded |
 | POST, PUT, DELETE | `/studio/...` | token | Creator Studio: create and edit courses and lessons (user courses only), `check` a lesson, `export` a course to a `.dojo` path, `import` one |
 | GET | `/docker/status?course=…` | token | `{available, version, os, compose, cli, error?, missingImages}`; `cli` is whether the `docker` command was found; `missingImages` are the course's `precache_images` not yet downloaded |

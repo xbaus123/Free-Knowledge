@@ -77,6 +77,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /simulate/catalog", s.requireToken(http.HandlerFunc(s.handleCatalog)))
 	s.studioRoutes(mux)
 	s.telemetryRoutes(mux)
+	s.vocabRoutes(mux)
 	s.dockerRoutes(mux)
 	s.assetRoutes(mux)
 	return s.guard(mux)

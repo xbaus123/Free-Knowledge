@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import * as engine from "../lib/engine";
 import { setRemoteMediaAllowed, useRemoteMediaAllowed } from "../lib/media";
 import { courseProgress, lessonLabel, lessonNumbers, optionalNote } from "../lib/lessons";
 import { importWithPrompts } from "../lib/studio";
 import { BookmarkIcon } from "./BookmarkIcon";
+import { CourseVocabModal } from "./vocab/VocabModal";
 
 // Collapsed course cards list this many lessons so every card is the same size.
 const PREVIEW_LESSONS = 5;
@@ -23,6 +24,8 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
   const remoteMedia = useRemoteMediaAllowed();
   const [notice, setNotice] = useState<string>();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [vocabFor, setVocabFor] = useState<engine.Course>();
+  const closeVocab = useCallback(() => setVocabFor(undefined), []);
 
   const load = () =>
     Promise.all([engine.courses(), engine.progress(), engine.runtimes()])
@@ -213,6 +216,13 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
                     {count.done}/{count.total} done
                   </span>
                   <button
+                    onClick={() => setVocabFor(c)}
+                    title="The words you've saved for this course"
+                    className="rounded border border-zinc-700 px-2 py-1 text-xs text-zinc-300 hover:bg-zinc-800"
+                  >
+                    Vocab
+                  </button>
+                  <button
                     onClick={() => openCourse(c)}
                     disabled={c.lessons.length === 0}
                     className="rounded bg-indigo-600 px-3 py-1 text-sm font-medium hover:bg-indigo-500 disabled:opacity-40"
@@ -232,6 +242,7 @@ export function Home({ lastLesson, onOpen, onStudio }: Props) {
           </p>
         )}
       </div>
+      {vocabFor && <CourseVocabModal courseId={vocabFor.id} courseTitle={vocabFor.title} onClose={closeVocab} />}
     </div>
   );
 }

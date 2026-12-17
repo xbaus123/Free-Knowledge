@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import ReactMarkdown from "react-markdown";
 import { common } from "lowlight";
@@ -6,6 +6,8 @@ import rehypeHighlight, { type Options as HighlightOptions } from "rehype-highli
 import remarkGfm from "remark-gfm";
 import { asm } from "../lib/asm";
 import { resolveMedia, setRemoteMediaAllowed, useEngineInfo, useRemoteMediaAllowed, type MediaContext } from "../lib/media";
+import type { VocabEntry } from "../lib/engine";
+import { rehypeVocab, vocabMatcher } from "../lib/vocab";
 
 const highlight: HighlightOptions = { languages: { ...common, asm }, aliases: { asm: ["s", "assembly"] } };
 
@@ -17,16 +19,19 @@ interface Props {
   children: string;
   /** The lesson whose assets/ folder relative image and video paths refer to. */
   media?: MediaContext;
+  /** Words to mark in the text; VocabLayer opens them. */
+  vocab?: VocabEntry[];
 }
 
 /** Renders lesson markdown. Links open in the system browser, never in the app window. */
-export function Markdown({ children, media }: Props) {
+export function Markdown({ children, media, vocab }: Props) {
   const info = useEngineInfo();
+  const match = useMemo(() => vocabMatcher(vocab ?? []), [vocab]);
   return (
     <div className="prose prose-sm prose-invert max-w-none prose-pre:bg-zinc-900 prose-pre:border prose-pre:border-zinc-800 prose-code:before:content-none prose-code:after:content-none prose-code:text-indigo-200 prose-img:rounded prose-img:my-4">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        rehypePlugins={[[rehypeHighlight, highlight]]}
+        rehypePlugins={match ? [[rehypeHighlight, highlight], [rehypeVocab, { match }]] : [[rehypeHighlight, highlight]]}
         components={{
           a: ({ href, children }) => (
             <a

@@ -275,6 +275,17 @@ var migrations = []string{
 		scroll     REAL NOT NULL DEFAULT 0,
 		updated_at INTEGER NOT NULL
 	);`,
+	// Vocab: words learners save, per course since meanings differ between
+	// them. term_key is the term lowercased, so a word is saved once.
+	`CREATE TABLE vocab (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		course_id  TEXT NOT NULL,
+		term       TEXT NOT NULL,
+		term_key   TEXT NOT NULL,
+		definition TEXT NOT NULL,
+		updated_at INTEGER NOT NULL,
+		UNIQUE (course_id, term_key)
+	);`,
 }
 
 type Store struct {
